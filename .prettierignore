@@ -11,3 +11,6 @@ bun.lockb
 
 # Generated diagrams
 .archify/
+
+# Vendored Claude Code skills
+.claude/
