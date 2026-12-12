@@ -24,3 +24,8 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
+        # Placeholders: the build validates these exist, but never connects anywhere.
+        env:
+          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+          ORIGIN: http://localhost:4173
+          BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-anywhere
