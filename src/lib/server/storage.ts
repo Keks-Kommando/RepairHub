@@ -12,6 +12,9 @@ export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
 export const storageEnabled = Boolean(SUPABASE_URL && SUPABASE_SECRET_KEY);
 
+/** The buckets this deployment uses, e.g. for the orphan cleanup (#49). */
+export const storageBuckets = { photos: STORAGE_BUCKET, chat: CHAT_BUCKET } as const;
+
 function config() {
 	if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
 		throw new DomainError('Foto-Upload ist auf diesem Server noch nicht eingerichtet.');
@@ -140,4 +143,20 @@ export async function chatImageSignedUrl(path: string): Promise<string> {
 
 export function deleteChatImages(paths: string[]) {
 	return deleteFiles(CHAT_BUCKET, paths);
+}
+
+/**
+ * Deletes files and returns how many Storage removed. Unlike the best-effort helpers above it
+ * throws, so the cleanup job can report a failure.
+ */
+export async function deleteStorageObjects(bucket: string, paths: string[]): Promise<number> {
+	if (!paths.length) return 0;
+	const { base, headers } = config();
+	const res = await fetch(`${base}/object/${bucket}`, {
+		method: 'DELETE',
+		headers: { ...headers, 'Content-Type': 'application/json' },
+		body: JSON.stringify({ prefixes: paths })
+	});
+	if (!res.ok) throw new Error(`Storage delete failed: ${res.status} ${await res.text()}`);
+	return ((await res.json()) as unknown[]).length;
 }

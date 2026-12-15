@@ -4,12 +4,15 @@
 import { and, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
+	messageImage,
 	notification,
 	order,
 	quote,
 	repairRequest,
-	repairerProfile
+	repairerProfile,
+	requestImage
 } from '#lib/server/db/schema.ts';
+import { deleteStorageObjects, storageBuckets, storageEnabled } from '#lib/server/storage.ts';
 import { notify } from '#lib/server/notifications.ts';
 import {
 	autoConfirmOrder,
@@ -23,6 +26,10 @@ import { logAction } from '#lib/server/superadmin.ts';
 const BATCH = 25;
 /** The customer is reminded this many days before an order confirms itself (Technical.md 3.7). */
 export const AUTO_CONFIRM_REMINDER_DAYS = 2;
+/** Uploaded files without a DB row are removed after this long (left-over uploads). */
+export const ORPHAN_MIN_AGE_HOURS = 24;
+/** Most orphaned files deleted per run; the rest follow on the next days. */
+export const ORPHAN_MAX_DELETES = 300;
 
 export const MAINTENANCE_ACTION = 'Automatische Wartung';
 
@@ -33,6 +40,9 @@ export type MaintenanceResult = {
 	ordersConfirmed: number;
 	remindersSent: number;
 	payoutsSent: number;
+	/** Orphaned files found (all of them) and deleted (at most ORPHAN_MAX_DELETES). */
+	orphansFound: number;
+	orphansDeleted: number;
 	errors: number;
 };
 
@@ -46,6 +56,8 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		ordersConfirmed: 0,
 		remindersSent: 0,
 		payoutsSent: 0,
+		orphansFound: 0,
+		orphansDeleted: 0,
 		errors: 0
 	};
 
@@ -152,6 +164,17 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		releasePayout
 	);
 
+	try {
+		const orphans = await findOrphanFiles(ORPHAN_MAX_DELETES);
+		result.orphansFound = orphans.total;
+		for (const { bucket, paths } of orphans.batches) {
+			result.orphansDeleted += await deleteStorageObjects(bucket, paths);
+		}
+	} catch (e) {
+		result.errors++;
+		console.error('Orphan cleanup failed', e);
+	}
+
 	// The daily run only shows up in the Protokoll when it changed something; a manual one always.
 	const changed = Object.values(result).some((n) => n > 0);
 	if (changed || actorId) {
@@ -171,11 +194,78 @@ export function describeMaintenance(r: MaintenanceResult): string {
 		[r.ordersConfirmed, 'Auftrag automatisch bestätigt', 'Aufträge automatisch bestätigt'],
 		[r.remindersSent, 'Erinnerung zur Bestätigung', 'Erinnerungen zur Bestätigung'],
 		[r.payoutsSent, 'Auszahlung nachgeholt', 'Auszahlungen nachgeholt'],
+		[r.orphansDeleted, 'verwaiste Datei gelöscht', 'verwaiste Dateien gelöscht'],
 		[r.errors, 'Fehler (siehe Server-Logs)', 'Fehler (siehe Server-Logs)']
 	] as const;
-	const text = parts
-		.filter(([n]) => n > 0)
-		.map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
-		.join(' · ');
-	return text || 'Nichts zu tun.';
+	const text = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+	if (r.orphansFound > ORPHAN_MAX_DELETES) {
+		text.push(
+			`${r.orphansFound - ORPHAN_MAX_DELETES} weitere verwaiste Dateien beim nächsten Lauf`
+		);
+	}
+	return text.join(' · ') || 'Nichts zu tun.';
+}
+
+// ---------------------------------------------------------------------------
+// Orphaned uploads
+
+type OrphanBatch = { bucket: string; paths: string[] };
+
+/**
+ * Files in our buckets that are older than 24 hours and have no DB row: photos uploaded for a
+ * request form that was never sent, chat images removed before sending. Found in Supabase's own
+ * `storage.objects` table, so files and rows are compared in ONE database. A database without it
+ * (local Docker, where the files live in the shared Supabase project) finds nothing, so a local
+ * run can never delete files that belong to another database's rows.
+ */
+export async function findOrphanFiles(limit: number) {
+	const empty = { total: 0, byBucket: {} as Record<string, number>, batches: [] as OrphanBatch[] };
+	if (!storageEnabled) return empty;
+	const [{ hasStorage }] = await db.execute<{ hasStorage: boolean }>(
+		sql`select to_regclass('storage.objects') is not null as "hasStorage"`
+	);
+	if (!hasStorage) return empty;
+
+	const age = sql`now() - make_interval(hours => ${ORPHAN_MIN_AGE_HOURS})`;
+	const kinds = [
+		{
+			bucket: storageBuckets.photos,
+			unused: sql`not exists (select 1 from ${requestImage} where ${requestImage.storagePath} = o.name)`
+		},
+		{
+			bucket: storageBuckets.chat,
+			unused: sql`not exists (select 1 from ${messageImage} where ${messageImage.storagePath} = o.name)`
+		}
+	];
+
+	const result = { ...empty, byBucket: {} as Record<string, number> };
+	let left = limit;
+	for (const { bucket, unused } of kinds) {
+		const where = sql`o.bucket_id = ${bucket} and o.created_at < ${age} and ${unused}`;
+		const [{ n }] = await db.execute<{ n: number }>(
+			sql`select count(*)::int as n from storage.objects o where ${where}`
+		);
+		result.byBucket[bucket] = n;
+		result.total += n;
+		if (left > 0 && n > 0) {
+			const rows = await db.execute<{ name: string }>(
+				sql`select o.name from storage.objects o where ${where} order by o.created_at limit ${left}`
+			);
+			result.batches.push({ bucket, paths: rows.map((r) => r.name) });
+			left -= rows.length;
+		}
+	}
+	return result;
+}
+
+/** Probelauf for the super admin: only counts, deletes nothing. */
+export async function describeOrphans(): Promise<string> {
+	const found = await findOrphanFiles(ORPHAN_MAX_DELETES);
+	const perBucket = Object.entries(found.byBucket)
+		.map(([bucket, n]) => `${n} in „${bucket}“`)
+		.join(', ');
+	if (!perBucket) {
+		return 'Probelauf: Diese Datenbank hat keine Storage-Tabellen (z. B. lokal), es wird nichts geprüft.';
+	}
+	return `Probelauf: ${found.total} verwaiste Dateien älter als ${ORPHAN_MIN_AGE_HOURS} h (${perBucket}). Der nächste Lauf würde ${Math.min(found.total, ORPHAN_MAX_DELETES)} davon löschen. Nichts gelöscht.`;
 }

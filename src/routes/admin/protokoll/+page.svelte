@@ -27,7 +27,9 @@
 	<p class="mt-1 max-w-2xl text-sm text-neutral-400">
 		Läuft jeden Tag um 4 Uhr (UTC): Anfragen nach 30 Tagen und Angebote nach 7 Tagen laufen ab,
 		unbezahlte Aufträge werden nach 24 Stunden storniert, reparierte Aufträge nach 7 Tagen ohne
-		Rückmeldung bestätigt und ausgezahlt. Hier kannst du sie sofort ausführen.
+		Rückmeldung bestätigt und ausgezahlt. Hochgeladene Bilder, die nach 24 Stunden zu keiner Anfrage
+		und keiner Nachricht gehören, werden gelöscht (höchstens 300 pro Lauf). Hier kannst du sie
+		sofort ausführen.
 	</p>
 	<form
 		method="post"
@@ -47,6 +49,13 @@
 		>
 			<ArrowsClockwise class="size-4" />
 			{busy ? 'Läuft …' : 'Jetzt ausführen'}
+		</button>
+		<button
+			formaction="?/orphans"
+			disabled={busy}
+			class="rounded-md px-3 py-2 text-sm font-semibold text-neutral-300 transition-colors duration-300 hover:bg-raised disabled:opacity-60"
+		>
+			Probelauf: verwaiste Bilder zählen
 		</button>
 	</form>
 	<div class="mt-4"><FormResult {form} /></div>
