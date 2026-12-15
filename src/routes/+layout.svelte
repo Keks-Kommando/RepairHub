@@ -12,6 +12,7 @@
 	import SignOut from 'phosphor-svelte/lib/SignOut';
 	import Crown from 'phosphor-svelte/lib/Crown';
 	import Warning from 'phosphor-svelte/lib/Warning';
+	import Bell from 'phosphor-svelte/lib/Bell';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -165,6 +166,29 @@
 					Anfrage erstellen
 				</a>
 				{#if data.user}
+					<!-- Bell with unread counter (#41), on every screen size. -->
+					<a
+						href="/benachrichtigungen"
+						class="relative flex size-9 items-center justify-center rounded-md hover:bg-raised {isCurrent(
+							'/benachrichtigungen'
+						)
+							? 'bg-raised text-neutral-100'
+							: 'text-neutral-300 hover:text-neutral-100'}"
+						title="Benachrichtigungen"
+						aria-label={data.unreadNotifications
+							? `Benachrichtigungen, ${data.unreadNotifications} ungelesen`
+							: 'Benachrichtigungen'}
+					>
+						<Bell size={20} weight={data.unreadNotifications ? 'fill' : 'bold'} />
+						{#if data.unreadNotifications}
+							<span
+								class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-emerald-400 px-1 text-center text-[10px] leading-4 font-semibold text-neutral-950 tabular-nums"
+								aria-hidden="true"
+							>
+								{data.unreadNotifications > 99 ? '99+' : data.unreadNotifications}
+							</span>
+						{/if}
+					</a>
 					<a
 						href="/profil"
 						class="flex items-center gap-2 rounded-md p-1 text-sm text-neutral-300 hover:bg-raised hover:text-neutral-100 sm:pr-3"
@@ -223,7 +247,7 @@
 				: 'invisible opacity-0'}"
 		>
 			<ul class="mx-auto flex max-w-6xl flex-col gap-1">
-				{#each [...links, ...(data.user?.isAdmin ? [{ href: '/admin', label: 'Admin' }] : []), ...(!data.user ? [{ href: '/anmelden', label: 'Anmelden' }] : []), { href: '/anfragen/neu', label: 'Anfrage erstellen' }] as link, i (link.href)}
+				{#each [...links, ...(data.user ? [{ href: '/benachrichtigungen', label: 'Benachrichtigungen', badge: data.unreadNotifications }] : []), ...(data.user?.isAdmin ? [{ href: '/admin', label: 'Admin' }] : []), ...(!data.user ? [{ href: '/anmelden', label: 'Anmelden' }] : []), { href: '/anfragen/neu', label: 'Anfrage erstellen' }] as link, i (link.href)}
 					<li
 						class="transition duration-500 ease-base {menuOpen
 							? 'translate-y-0 opacity-100'

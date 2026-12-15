@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { db } from '#lib/server/db/index.ts';
 import { conversation, message, order, repairRequest, user } from '#lib/server/db/schema.ts';
 import { DomainError } from '#lib/server/errors.ts';
+import { markGroupRead, notifySafely } from '#lib/server/notifications.ts';
 import { looksLikeContactInfo } from '#lib/contact.ts';
 
 const MESSAGE_PAGE_SIZE = 200;
@@ -165,11 +166,20 @@ export async function sendMessage(conversationId: string, senderId: string, body
 				...(convo.role === 'customer' ? { customerLastReadAt: now } : { repairerLastReadAt: now })
 			})
 			.where(eq(conversation.id, conversationId));
+		const [sender] = await tx.select({ name: user.name }).from(user).where(eq(user.id, senderId));
+		// Bundled per conversation while unread, so a busy chat is one notification (#41).
+		await notifySafely(tx, convo.otherPartyId, {
+			type: 'new_message',
+			conversationId,
+			senderName: sender?.name ?? 'Unbekannt',
+			preview: body
+		});
 	});
 }
 
 export async function markRead(conversationId: string, userId: string) {
 	const now = new Date();
+	await markGroupRead(userId, `chat:${conversationId}`);
 	await db
 		.update(conversation)
 		.set({ customerLastReadAt: now })

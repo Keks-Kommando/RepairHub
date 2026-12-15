@@ -10,6 +10,7 @@ import {
 	user
 } from '#lib/server/db/schema.ts';
 import { ensureConversation } from '#lib/server/conversations.ts';
+import { notifySafely } from '#lib/server/notifications.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { canSendQuotes } from '#lib/server/payouts.ts';
 import { repairerRatingColumns } from '#lib/server/reviews.ts';
@@ -54,6 +55,17 @@ export async function createQuote(repairerId: string, requestId: string, input: 
 			});
 			// A quote starts the chat between customer and repairer (Technical.md 3.9).
 			await ensureConversation(tx, request, repairerId);
+			const [repairer] = await tx
+				.select({ name: user.name })
+				.from(user)
+				.where(eq(user.id, repairerId));
+			await notifySafely(tx, request.customerId, {
+				type: 'new_quote',
+				requestId,
+				requestTitle: request.title,
+				repairerName: repairer?.name ?? 'Ein Reparateur',
+				priceCents: input.price
+			});
 		});
 	} catch (error) {
 		if (isUniqueViolation(error)) {

@@ -210,7 +210,7 @@
 {/if}
 
 {#if data.isOwner}
-	<section class="mt-8">
+	<section id="angebote" class="mt-8 scroll-mt-24">
 		<h2 class="mb-3 text-xl font-semibold">Angebote ({data.quotes.length})</h2>
 
 		{#if data.orderId}

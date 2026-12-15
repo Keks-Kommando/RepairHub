@@ -382,6 +382,49 @@ export const review = pgTable(
 	]
 );
 
+export const notificationType = pgEnum('notification_type', [
+	'new_quote',
+	'quote_accepted',
+	'quote_rejected',
+	'order_paid',
+	'order_in_progress',
+	'order_repaired',
+	'order_completed',
+	'order_cancelled',
+	'order_refunded',
+	'new_message',
+	'new_review',
+	'payout_sent',
+	'auto_confirm_reminder'
+]);
+
+// In-app notifications (#41). Title and body are written in German when the event happens, so a
+// later email channel (#51) can send the same text. Rows with a `group_key` are bundled while
+// unread: a second chat message updates the unread row (count + 1) instead of adding one.
+export const notification = pgTable(
+	'notification',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		type: notificationType('type').notNull(),
+		title: text('title').notNull(),
+		body: text('body'),
+		href: text('href').notNull(),
+		groupKey: text('group_key'),
+		count: integer('count').notNull().default(1),
+		readAt: timestamp('read_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		index('notification_user_created_idx').on(table.userId, table.createdAt),
+		uniqueIndex('notification_unread_group_idx')
+			.on(table.userId, table.groupKey)
+			.where(sql`${table.readAt} is null and ${table.groupKey} is not null`)
+	]
+);
+
 export const categoryRelations = relations(category, ({ one, many }) => ({
 	parent: one(category, {
 		fields: [category.parentId],

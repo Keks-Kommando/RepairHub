@@ -268,7 +268,7 @@
 		</section>
 
 		{#if order.status === 'completed'}
-			<section class="rounded-xl bg-surface p-6">
+			<section id="bewertung" class="scroll-mt-24 rounded-xl bg-surface p-6">
 				<h2 class="mb-3 text-lg font-semibold">Bewertung</h2>
 
 				{#if reviews.own}

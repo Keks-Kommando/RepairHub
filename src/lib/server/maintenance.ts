@@ -1,9 +1,16 @@
 // Background jobs (#49), run once a day by Vercel Cron through /api/cron, or by hand by the super
 // admin (Protokoll → "Jetzt ausführen"). Every step is safe to repeat and only touches what is due,
 // so a run that is late, doubled or interrupted does no harm.
-import { and, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { order, quote, repairRequest, repairerProfile } from '#lib/server/db/schema.ts';
+import {
+	notification,
+	order,
+	quote,
+	repairRequest,
+	repairerProfile
+} from '#lib/server/db/schema.ts';
+import { notify } from '#lib/server/notifications.ts';
 import {
 	autoConfirmOrder,
 	cancelUnpaidOrder,
@@ -14,6 +21,8 @@ import { logAction } from '#lib/server/superadmin.ts';
 
 /** Orders handled per step and run, so one run stays well inside Vercel's time limit. */
 const BATCH = 25;
+/** The customer is reminded this many days before an order confirms itself (Technical.md 3.7). */
+export const AUTO_CONFIRM_REMINDER_DAYS = 2;
 
 export const MAINTENANCE_ACTION = 'Automatische Wartung';
 
@@ -22,6 +31,7 @@ export type MaintenanceResult = {
 	quotesExpired: number;
 	ordersCancelled: number;
 	ordersConfirmed: number;
+	remindersSent: number;
 	payoutsSent: number;
 	errors: number;
 };
@@ -34,6 +44,7 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		quotesExpired: 0,
 		ordersCancelled: 0,
 		ordersConfirmed: 0,
+		remindersSent: 0,
 		payoutsSent: 0,
 		errors: 0
 	};
@@ -86,6 +97,42 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		autoConfirmOrder
 	);
 
+	// Reminder before auto-confirm (#41): due within 2 days and not reminded yet. The daily run
+	// can't hit "exactly 2 days before", so every order gets it once somewhere in that window.
+	const remindBefore = new Date(now.getTime() + AUTO_CONFIRM_REMINDER_DAYS * 24 * 60 * 60 * 1000);
+	const dueSoon = await db
+		.select({
+			id: order.id,
+			customerId: order.customerId,
+			autoConfirmAt: order.autoConfirmAt,
+			title: repairRequest.title
+		})
+		.from(order)
+		.innerJoin(repairRequest, eq(repairRequest.id, order.requestId))
+		.where(
+			and(
+				eq(order.status, 'repaired'),
+				gt(order.autoConfirmAt, now),
+				lte(order.autoConfirmAt, remindBefore),
+				sql`not exists (select 1 from ${notification} n
+					where n.user_id = ${order.customerId} and n.group_key = 'reminder:' || ${order.id})`
+			)
+		)
+		.limit(BATCH);
+	result.remindersSent = await each(
+		dueSoon.map(({ id }) => ({ id })),
+		async (id) => {
+			const o = dueSoon.find((d) => d.id === id)!;
+			await notify(db, o.customerId, {
+				type: 'auto_confirm_reminder',
+				orderId: o.id,
+				requestTitle: o.title,
+				autoConfirmAt: o.autoConfirmAt!
+			});
+			return true;
+		}
+	);
+
 	// Payouts that failed earlier (Stripe error) and are not waiting for onboarding anymore.
 	result.payoutsSent = await each(
 		await db
@@ -122,6 +169,7 @@ export function describeMaintenance(r: MaintenanceResult): string {
 		[r.quotesExpired, 'Angebot abgelaufen', 'Angebote abgelaufen'],
 		[r.ordersCancelled, 'unbezahlter Auftrag storniert', 'unbezahlte Aufträge storniert'],
 		[r.ordersConfirmed, 'Auftrag automatisch bestätigt', 'Aufträge automatisch bestätigt'],
+		[r.remindersSent, 'Erinnerung zur Bestätigung', 'Erinnerungen zur Bestätigung'],
 		[r.payoutsSent, 'Auszahlung nachgeholt', 'Auszahlungen nachgeholt'],
 		[r.errors, 'Fehler (siehe Server-Logs)', 'Fehler (siehe Server-Logs)']
 	] as const;
