@@ -33,6 +33,7 @@ import {
 	user,
 	userAvatar
 } from '#lib/server/db/schema.ts';
+import { isTestRequest } from '#lib/server/test-data.ts';
 import { DomainError, failOnDomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { lookupPlz, plzLocation, UNKNOWN_PLZ } from '#lib/server/geo.ts';
 import { autoConfirmDate, releasePayout } from '#lib/server/orders.ts';
@@ -399,7 +400,7 @@ export async function listRequestsForAdmin(search: string, onlyTest: boolean) {
 		const pattern = `%${search.replace(/[%_\\]/g, '\\$&')}%`;
 		conditions.push(or(ilike(repairRequest.title, pattern), ilike(user.name, pattern)));
 	}
-	if (onlyTest) conditions.push(eq(repairRequest.isTest, true));
+	if (onlyTest) conditions.push(isTestRequest());
 	return db
 		.select({
 			id: repairRequest.id,
@@ -407,7 +408,7 @@ export async function listRequestsForAdmin(search: string, onlyTest: boolean) {
 			status: repairRequest.status,
 			plz: repairRequest.plz,
 			city: repairRequest.city,
-			isTest: repairRequest.isTest,
+			isTest: isTestRequest(),
 			createdAt: repairRequest.createdAt,
 			customerName: user.name,
 			quotes:
@@ -424,7 +425,7 @@ export async function listRequestsForAdmin(search: string, onlyTest: boolean) {
 
 export async function getRequestForAdmin(requestId: string) {
 	const [row] = await db
-		.select({ request: repairRequest, customerName: user.name })
+		.select({ request: repairRequest, customerName: user.name, isTest: isTestRequest() })
 		.from(repairRequest)
 		.innerJoin(user, eq(repairRequest.customerId, user.id))
 		.where(eq(repairRequest.id, requestId));
@@ -548,10 +549,7 @@ export async function deleteRequestAsAdmin(actorId: string, requestId: string) {
 }
 
 export async function wipeRequests(actorId: string, scope: 'test' | 'all', refund: boolean) {
-	const result = await deleteRequestsWhere(
-		scope === 'test' ? eq(repairRequest.isTest, true) : sql`true`,
-		refund
-	);
+	const result = await deleteRequestsWhere(scope === 'test' ? isTestRequest() : sql`true`, refund);
 	await logAction(
 		actorId,
 		scope === 'test' ? 'Alle Testanfragen gelöscht' : 'Alle Anfragen gelöscht',

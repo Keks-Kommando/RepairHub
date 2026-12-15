@@ -22,7 +22,8 @@
 
 <div class="mt-4 flex flex-wrap items-center gap-3">
 	<h1 class="text-3xl font-semibold tracking-tight">{r.title}</h1>
-	{#if r.isTest}<span class="rounded-sm bg-raised px-2 py-0.5 text-xs text-neutral-300">Test</span
+	{#if data.isTest}<span class="rounded-sm bg-raised px-2 py-0.5 text-xs text-neutral-300"
+			>Test</span
 		>{/if}
 	<a href="/anfragen/{r.id}" class="ml-auto {button} bg-raised hover:bg-edge">Öffentlich ansehen</a>
 </div>
