@@ -5,8 +5,10 @@ import {
 	desc,
 	eq,
 	gt,
+	gte,
 	ilike,
 	isNull,
+	lte,
 	ne,
 	or,
 	inArray,
@@ -24,6 +26,8 @@ import {
 	type repairRequestSchema,
 	type RequestAdditionInput
 } from '#lib/schemas/request.ts';
+import type { HandoverMode } from '#lib/handover.ts';
+import type { RequestSort } from '#lib/request-filters.ts';
 import type { z } from 'zod';
 
 type RequestData = z.output<typeof repairRequestSchema>;
@@ -84,6 +88,13 @@ export async function listOpenRequests(filters: {
 	q?: string;
 	customerId?: string;
 	distance?: DistanceFilter;
+	/** Requests offering at least one of these handover modes (#26). */
+	handoverModes?: HandoverMode[];
+	/** A budget range hides requests without a budget. */
+	budgetMinCents?: number | null;
+	budgetMaxCents?: number | null;
+	/** "naechste" needs `distance`, otherwise it falls back to newest. */
+	sort?: RequestSort;
 	limit?: number;
 }) {
 	const conditions: SQL[] = [
@@ -114,6 +125,20 @@ export async function listOpenRequests(filters: {
 		);
 	}
 
+	if (filters.handoverModes?.length) {
+		const modes = sql.join(
+			filters.handoverModes.map((m) => sql`${m}`),
+			sql`, `
+		);
+		conditions.push(sql`${repairRequest.handoverModes} && array[${modes}]::handover_mode[]`);
+	}
+	if (filters.budgetMinCents != null) {
+		conditions.push(gte(repairRequest.budgetCents, filters.budgetMinCents));
+	}
+	if (filters.budgetMaxCents != null) {
+		conditions.push(lte(repairRequest.budgetCents, filters.budgetMaxCents));
+	}
+
 	const origin = filters.distance ? pointOf(filters.distance.origin) : null;
 	if (filters.distance?.radiusKm && origin) {
 		const within = sql`ST_DWithin(${repairRequest.location}, ${origin}, ${filters.distance.radiusKm * 1000})`;
@@ -124,22 +149,33 @@ export async function listOpenRequests(filters: {
 		);
 	}
 
+	const distanceKm = origin
+		? sql<number | null>`ST_Distance(${repairRequest.location}, ${origin}) / 1000`.mapWith(Number)
+		: null;
+	const newest = desc(repairRequest.createdAt);
+	const sort = filters.sort ?? 'neu';
+	// Requests without a location or budget go last; ties are broken by newest.
+	const orderBy =
+		sort === 'naechste' && distanceKm
+			? [sql`${distanceKm} asc nulls last`, newest]
+			: sort === 'budget-hoch'
+				? [sql`${repairRequest.budgetCents} desc nulls last`, newest]
+				: sort === 'budget-niedrig'
+					? [sql`${repairRequest.budgetCents} asc nulls last`, newest]
+					: [newest];
+
 	const rows = await db
 		.select({
 			...listColumns,
 			lat: latOf(repairRequest.location),
 			lng: lngOf(repairRequest.location),
-			distanceKm: origin
-				? sql<number | null>`ST_Distance(${repairRequest.location}, ${origin}) / 1000`.mapWith(
-						Number
-					)
-				: sql<null>`null`
+			distanceKm: distanceKm ?? sql<null>`null`
 		})
 		.from(repairRequest)
 		.innerJoin(category, eq(repairRequest.categoryId, category.id))
 		.innerJoin(user, eq(repairRequest.customerId, user.id))
 		.where(and(...conditions))
-		.orderBy(desc(repairRequest.createdAt))
+		.orderBy(...orderBy)
 		.limit(filters.limit ?? 50);
 	return rows.map(withCoverUrl);
 }

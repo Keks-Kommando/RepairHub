@@ -5,6 +5,8 @@
 	import RequestCard from '#lib/components/RequestCard.svelte';
 	import RequestMap from '#lib/components/RequestMap.svelte';
 	import { RADIUS_OPTIONS } from '#lib/geo.ts';
+	import { handoverLabels, handoverModes } from '#lib/handover.ts';
+	import { handoverParamOf, sortOptions } from '#lib/request-filters.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -94,12 +96,67 @@
 			/>
 			Versand-Anfragen außerhalb ausblenden
 		</label>
+	</div>
+	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+		<fieldset class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-300">
+			<legend class="sr-only">Übergabe</legend>
+			{#each handoverModes as mode (mode)}
+				<label class="flex items-center gap-2">
+					<input
+						type="checkbox"
+						name="uebergabe"
+						value={handoverParamOf[mode]}
+						checked={data.filters.handoverModes.includes(mode)}
+						class="rounded border-edge text-emerald-400"
+					/>
+					{handoverLabels[mode]}
+				</label>
+			{/each}
+		</fieldset>
+		<div class="flex items-center gap-2 text-sm text-neutral-300">
+			<span aria-hidden="true">Budget</span>
+			<input
+				name="budget-von"
+				value={data.filters.budgetMin}
+				inputmode="decimal"
+				placeholder="von €"
+				aria-label="Budget von (Euro)"
+				class="w-20 rounded-md border-edge"
+			/>
+			<span aria-hidden="true">–</span>
+			<input
+				name="budget-bis"
+				value={data.filters.budgetMax}
+				inputmode="decimal"
+				placeholder="bis €"
+				aria-label="Budget bis (Euro)"
+				class="w-20 rounded-md border-edge"
+			/>
+		</div>
+		{#if data.view === 'liste'}
+			<select
+				name="sortierung"
+				value={data.filters.sort}
+				aria-label="Sortierung"
+				class="rounded-md border-edge"
+			>
+				{#each Object.entries(sortOptions) as [value, label] (value)}
+					<option {value}>{label}</option>
+				{/each}
+			</select>
+		{:else if data.filters.sort !== 'neu'}
+			<!-- The map has no order, but keep the choice for switching back to the list. -->
+			<input type="hidden" name="sortierung" value={data.filters.sort} />
+		{/if}
 		<button
 			class="ml-auto rounded-md bg-emerald-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-emerald-300"
 		>
 			Anfragen anzeigen
 		</button>
 	</div>
+	{#if data.filterError}
+		<p class="text-sm text-red-400">{data.filterError}</p>
+	{/if}
 	{#if data.locationError}
 		<p class="text-sm text-red-400">{data.locationError}</p>
 	{:else if data.origin}

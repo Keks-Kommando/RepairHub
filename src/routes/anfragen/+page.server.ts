@@ -2,6 +2,7 @@ import type { PageServerLoad } from './$types';
 import { lookupPlz } from '#lib/server/geo.ts';
 import { listCategoryTree, listOpenRequests } from '#lib/server/requests.ts';
 import { RADIUS_OPTIONS } from '#lib/geo.ts';
+import { parseRequestFilters } from '#lib/request-filters.ts';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
 	const params = url.searchParams;
@@ -16,11 +17,14 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const radiusKm = (RADIUS_OPTIONS as readonly number[]).includes(radius) ? radius : null;
 	// Requests that can be shipped show up regardless of distance, unless the user hides them.
 	const includeShipping = params.get('versand') !== 'nein';
+	const extra = parseRequestFilters(params);
 
 	const origin = plz ? await lookupPlz(plz) : null;
 	let locationError = '';
 	if (plz && !origin) locationError = 'Diese PLZ kennen wir nicht.';
 	else if (radiusKm && !origin) locationError = 'Für die Umkreissuche bitte eine PLZ angeben.';
+	else if (extra.sort === 'naechste' && !origin)
+		locationError = 'Zum Sortieren nach Entfernung bitte eine PLZ angeben.';
 
 	const [categories, requests] = await Promise.all([
 		listCategoryTree(),
@@ -28,6 +32,10 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			categorySlug: categorySlug || undefined,
 			q: q || undefined,
 			distance: origin ? { origin, radiusKm, includeShipping } : undefined,
+			handoverModes: extra.handoverModes,
+			budgetMinCents: extra.budgetMinCents,
+			budgetMaxCents: extra.budgetMaxCents,
+			sort: extra.sort,
 			// The map shows more at once than the list.
 			limit: view === 'karte' ? 300 : 50
 		})
@@ -39,6 +47,17 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		view,
 		origin: origin && { plz: origin.plz, city: origin.city, lat: origin.lat, lng: origin.lng },
 		locationError,
-		filters: { categorySlug, q, plz, radiusKm, includeShipping }
+		filters: {
+			categorySlug,
+			q,
+			plz,
+			radiusKm,
+			includeShipping,
+			handoverModes: extra.handoverModes,
+			budgetMin: extra.budgetMinInput,
+			budgetMax: extra.budgetMaxInput,
+			sort: extra.sort
+		},
+		filterError: extra.error
 	};
 };
