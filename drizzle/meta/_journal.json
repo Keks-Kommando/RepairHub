@@ -85,6 +85,13 @@
       "when": 1797372788680,
       "tag": "0011_request_search",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797373089891,
+      "tag": "0012_repairer_profile",
+      "breakpoints": true
     }
   ]
 }

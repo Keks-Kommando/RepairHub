@@ -125,8 +125,11 @@ export async function getRatingSummary(userId: string) {
 	};
 }
 
-/** Visible reviews a user received, newest first, for their profile. */
-export async function listReviewsAbout(userId: string, limit = 50) {
+/** Visible reviews a user received, newest first, for their profile; optionally one role only. */
+export async function listReviewsAbout(
+	userId: string,
+	{ direction, limit = 50 }: { direction?: ReviewDirection; limit?: number } = {}
+) {
 	return db
 		.select({
 			...reviewColumns,
@@ -139,7 +142,13 @@ export async function listReviewsAbout(userId: string, limit = 50) {
 		.innerJoin(order, eq(review.orderId, order.id))
 		.innerJoin(repairRequest, eq(order.requestId, repairRequest.id))
 		.innerJoin(user, eq(review.authorId, user.id))
-		.where(and(eq(review.subjectId, userId), isVisible))
+		.where(
+			and(
+				eq(review.subjectId, userId),
+				isVisible,
+				direction ? eq(review.direction, direction) : undefined
+			)
+		)
 		.orderBy(desc(review.createdAt))
 		.limit(limit);
 }

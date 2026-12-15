@@ -1,40 +1,32 @@
-import { error, fail } from '@sveltejs/kit';
-import { z } from 'zod';
+import { error } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { failOnDomainError } from '#lib/server/errors.ts';
 import { getPublicProfile } from '#lib/server/profiles.ts';
+import { hasRepairerPage } from '#lib/server/repairers.ts';
 import { listOpenRequests } from '#lib/server/requests.ts';
-import { getRatingSummary, listReviewsAbout, removeReview } from '#lib/server/reviews.ts';
+import { removeReviewAction } from '#lib/server/review-actions.ts';
+import { getRatingSummary, listReviewsAbout } from '#lib/server/reviews.ts';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const profile = await getPublicProfile(params.id);
 	// Banned users' profiles are hidden, except from admins.
 	if (!profile || (profile.bannedAt && !locals.user?.isAdmin)) error(404, 'Nutzer nicht gefunden');
-	const [openRequests, ratings, reviews] = await Promise.all([
+	const [openRequests, ratings, reviews, isRepairer] = await Promise.all([
 		listOpenRequests({ customerId: profile.id, limit: 20 }),
 		getRatingSummary(profile.id),
-		listReviewsAbout(profile.id)
+		listReviewsAbout(profile.id),
+		hasRepairerPage(profile.id)
 	]);
 	return {
 		profile,
 		openRequests,
 		ratings,
 		reviews,
+		isRepairer,
 		isOwn: locals.user?.id === profile.id,
 		isAdmin: Boolean(locals.user?.isAdmin)
 	};
 };
 
 export const actions: Actions = {
-	/** Admins can take down a review (Technical.md 3.10). */
-	removeReview: async ({ request, locals }) => {
-		if (!locals.user?.isAdmin) return fail(403, { message: 'Nicht erlaubt.' });
-		const reviewId = (await request.formData()).get('reviewId')?.toString() ?? '';
-		if (!z.uuid().safeParse(reviewId).success) return fail(400, { message: 'Ungültig.' });
-		try {
-			await removeReview(reviewId);
-		} catch (e) {
-			return failOnDomainError(e);
-		}
-	}
+	removeReview: removeReviewAction
 };

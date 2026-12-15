@@ -317,6 +317,19 @@ export async function wipeUser(
 			await tx.delete(account).where(eq(account.userId, userId));
 			await tx.delete(session).where(eq(session.userId, userId));
 			await tx.delete(userAvatar).where(eq(userAvatar.userId, userId));
+			// The public repairer page (#31) goes, and with it the business details.
+			await tx
+				.update(repairerProfile)
+				.set({
+					enabled: false,
+					companyName: null,
+					vatId: null,
+					description: null,
+					categoryIds: [],
+					serviceRadiusKm: null,
+					handoverModes: []
+				})
+				.where(eq(repairerProfile.userId, userId));
 			await tx
 				.update(user)
 				.set({

@@ -231,9 +231,21 @@
 							<div class="flex items-center gap-2">
 								<Avatar name={q.repairerName} image={q.repairerImage} size="sm" />
 								<div>
-									<a href="/nutzer/{q.repairerId}" class="font-medium hover:underline">
+									<a
+										href={q.repairerHasPage
+											? `/reparateure/${q.repairerId}`
+											: `/nutzer/${q.repairerId}`}
+										class="font-medium hover:underline"
+									>
 										{q.repairerName}
 									</a>
+									{#if q.repairerIsBusiness}
+										<span
+											class="ml-1 rounded bg-emerald-400/10 px-1.5 py-0.5 text-xs font-semibold text-emerald-300"
+										>
+											Gewerblich
+										</span>
+									{/if}
 									<div class="flex flex-wrap items-center gap-x-2 text-xs">
 										<Stars rating={q.ratingAverage} count={q.ratingCount} />
 										{#if q.distanceKm !== null}

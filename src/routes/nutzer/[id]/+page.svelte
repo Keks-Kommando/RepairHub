@@ -1,9 +1,9 @@
 <script lang="ts">
-	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
-	import { enhance } from '$app/forms';
 	import RequestCard from '#lib/components/RequestCard.svelte';
+	import ReviewList from '#lib/components/ReviewList.svelte';
 	import Stars from '#lib/components/Stars.svelte';
+	import Wrench from 'phosphor-svelte/lib/Wrench';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -64,11 +64,22 @@
 				</div>
 			</div>
 		</div>
-		{#if data.isOwn}
-			<a href="/profil" class="text-sm font-medium text-emerald-400 hover:underline">
-				Profil bearbeiten
-			</a>
-		{/if}
+		<div class="flex flex-col items-start gap-2">
+			{#if data.isRepairer}
+				<a
+					href="/reparateure/{profile.id}"
+					class="flex items-center gap-2 rounded-md bg-raised px-3 py-2 text-sm font-semibold hover:bg-edge"
+				>
+					<Wrench size={16} weight="bold" class="text-emerald-400" />
+					Reparateur-Profil
+				</a>
+			{/if}
+			{#if data.isOwn}
+				<a href="/profil" class="text-sm font-medium text-emerald-400 hover:underline">
+					Profil bearbeiten
+				</a>
+			{/if}
+		</div>
 	</section>
 
 	<section>
@@ -85,47 +96,7 @@
 		{#if form?.message}
 			<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
 		{/if}
-		{#if data.reviews.length}
-			<ul class="space-y-3">
-				{#each data.reviews as r (r.id)}
-					<li class="rounded-xl bg-surface p-4">
-						<div class="flex flex-wrap items-center justify-between gap-2">
-							<div class="flex items-center gap-2">
-								<Avatar name={r.authorName} image={r.authorImage} size="sm" />
-								<div>
-									<a href="/nutzer/{r.authorId}" class="text-sm font-medium hover:underline">
-										{r.authorName}
-									</a>
-									<div class="text-xs text-neutral-400">
-										{r.direction === 'customer_to_repairer'
-											? 'als Auftraggeber über die Reparatur'
-											: 'als Reparateur über den Auftrag'}
-										„{r.requestTitle}“ · {r.createdAt.toLocaleDateString('de-DE')}
-									</div>
-								</div>
-							</div>
-							<Stars rating={r.rating} />
-						</div>
-						{#if r.text}
-							<p class="mt-2 text-sm whitespace-pre-line text-neutral-200">{r.text}</p>
-						{/if}
-						{#if data.isAdmin}
-							<form method="post" action="?/removeReview" use:enhance class="mt-2">
-								<input type="hidden" name="reviewId" value={r.id} />
-								<ConfirmButton
-									label="Bewertung entfernen (Admin)"
-									message="Diese Bewertung endgültig entfernen?"
-									confirmLabel="Entfernen"
-									class="text-xs text-neutral-400 hover:text-red-400"
-								/>
-							</form>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="text-neutral-400">Noch keine Bewertungen.</p>
-		{/if}
+		<ReviewList reviews={data.reviews} isAdmin={data.isAdmin} />
 	</section>
 
 	<section>

@@ -314,14 +314,34 @@ export const message = pgTable(
 	(table) => [index('message_conversation_idx').on(table.conversationId, table.createdAt)]
 );
 
-// Repairer side of an account. For now only the Stripe Connect part (#32); the profile fields
-// from Technical.md 6.1 (kind, description, categories, radius, …) come with #30.
+export const repairerKind = pgEnum('repairer_kind', ['private', 'business']);
+
+// Repairer side of an account (Technical.md 6.1): the Stripe Connect part (#32) and the public
+// repairer profile (#30). A row can exist only for payouts; `enabled` says whether the user
+// switched on "Ich repariere auch" and has a public page at /reparateure/[id].
 export const repairerProfile = pgTable('repairer_profile', {
 	userId: text('user_id')
 		.primaryKey()
 		.references(() => user.id, { onDelete: 'cascade' }),
 	stripeAccountId: text('stripe_account_id').unique(),
 	stripeStatus: stripeAccountStatus('stripe_status').notNull().default('none'),
+	enabled: boolean('enabled').notNull().default(false),
+	kind: repairerKind('kind').notNull().default('private'),
+	companyName: text('company_name'),
+	vatId: text('vat_id'),
+	// Experience and what they repair; the user's own "Über mich" stays separate.
+	description: text('description'),
+	// Category ids from the tree. Ids of deleted categories are ignored when reading.
+	categoryIds: uuid('category_ids')
+		.array()
+		.notNull()
+		.default(sql`'{}'::uuid[]`),
+	// For drop-off and on-site work, measured from the profile PLZ.
+	serviceRadiusKm: integer('service_radius_km'),
+	handoverModes: handoverMode('handover_modes')
+		.array()
+		.notNull()
+		.default(sql`'{}'::handover_mode[]`),
 	...timestamps
 });
 
