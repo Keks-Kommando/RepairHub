@@ -21,6 +21,7 @@
 		return query ? `?${query}` : page.url.pathname;
 	}
 
+	const defaultSort = $derived(data.filters.q ? 'relevanz' : 'neu');
 	const withoutLocation = $derived(data.requests.filter((r) => r.lat === null).length);
 </script>
 
@@ -134,17 +135,22 @@
 			/>
 		</div>
 		{#if data.view === 'liste'}
+			<!-- The default order has an empty value, so it isn't pinned in the URL: a new search
+			     term then still sorts by best match. -->
 			<select
 				name="sortierung"
-				value={data.filters.sort}
+				value={data.filters.sort === defaultSort ? '' : data.filters.sort}
 				aria-label="Sortierung"
 				class="rounded-md border-edge"
 			>
+				<option value="">{sortOptions[defaultSort]}</option>
 				{#each Object.entries(sortOptions) as [value, label] (value)}
-					<option {value}>{label}</option>
+					{#if value !== defaultSort && value !== 'relevanz'}
+						<option {value}>{label}</option>
+					{/if}
 				{/each}
 			</select>
-		{:else if data.filters.sort !== 'neu'}
+		{:else if data.filters.sort !== defaultSort}
 			<!-- The map has no order, but keep the choice for switching back to the list. -->
 			<input type="hidden" name="sortierung" value={data.filters.sort} />
 		{/if}

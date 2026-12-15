@@ -18,6 +18,7 @@ export const handoverParamOf = Object.fromEntries(
 ) as Record<HandoverMode, string>;
 
 export const sortOptions = {
+	relevanz: 'Beste Treffer',
 	neu: 'Neueste zuerst',
 	naechste: 'Nächste zuerst',
 	'budget-hoch': 'Höchstes Budget',
@@ -63,10 +64,16 @@ export function parseRequestFilters(params: URLSearchParams): RequestListFilters
 		[budgetMinCents, budgetMaxCents] = [budgetMaxCents, budgetMinCents];
 	}
 
+	// With a search term, the best matches come first unless another order was chosen (#27).
+	// Without one there is nothing to rank by.
+	const hasSearch = (params.get('q')?.trim() ?? '') !== '';
 	const sortParam = params.get('sortierung') ?? '';
-	const sort: RequestSort = Object.hasOwn(sortOptions, sortParam)
+	let sort: RequestSort = Object.hasOwn(sortOptions, sortParam)
 		? (sortParam as RequestSort)
-		: 'neu';
+		: hasSearch
+			? 'relevanz'
+			: 'neu';
+	if (sort === 'relevanz' && !hasSearch) sort = 'neu';
 
 	return {
 		handoverModes: handover,

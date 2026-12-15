@@ -28,6 +28,7 @@ import {
 } from '#lib/schemas/request.ts';
 import type { HandoverMode } from '#lib/handover.ts';
 import type { RequestSort } from '#lib/request-filters.ts';
+import { splitSearchQuery } from '#lib/search.ts';
 import type { z } from 'zod';
 
 type RequestData = z.output<typeof repairRequestSchema>;
@@ -118,10 +119,21 @@ export async function listOpenRequests(filters: {
 
 	if (filters.customerId) conditions.push(eq(repairRequest.customerId, filters.customerId));
 
+	// German full-text search (#27). A query of only stopwords ("die", "und") has no lexemes;
+	// then the old substring match on title and description is used instead.
+	let tsQuery: SQL | null = null;
 	if (filters.q) {
+		const { words, prefix } = splitSearchQuery(filters.q);
+		const full = sql`websearch_to_tsquery('german'::regconfig, ${words})`;
+		const startsWith = sql`to_tsquery('german'::regconfig, ${prefix + ':*'})`;
+		tsQuery = !prefix ? full : words ? sql`(${full} && ${startsWith})` : startsWith;
 		const pattern = `%${filters.q.replace(/[%_\\]/g, '\\$&')}%`;
+		const substring = or(
+			ilike(repairRequest.title, pattern),
+			ilike(repairRequest.description, pattern)
+		)!;
 		conditions.push(
-			or(ilike(repairRequest.title, pattern), ilike(repairRequest.description, pattern))!
+			sql`(case when numnode(${tsQuery}) = 0 then ${substring} else ${repairRequest.searchVector} @@ ${tsQuery} end)`
 		);
 	}
 
@@ -153,16 +165,18 @@ export async function listOpenRequests(filters: {
 		? sql<number | null>`ST_Distance(${repairRequest.location}, ${origin}) / 1000`.mapWith(Number)
 		: null;
 	const newest = desc(repairRequest.createdAt);
-	const sort = filters.sort ?? 'neu';
+	const sort = filters.sort ?? (tsQuery ? 'relevanz' : 'neu');
 	// Requests without a location or budget go last; ties are broken by newest.
 	const orderBy =
-		sort === 'naechste' && distanceKm
-			? [sql`${distanceKm} asc nulls last`, newest]
-			: sort === 'budget-hoch'
-				? [sql`${repairRequest.budgetCents} desc nulls last`, newest]
-				: sort === 'budget-niedrig'
-					? [sql`${repairRequest.budgetCents} asc nulls last`, newest]
-					: [newest];
+		sort === 'relevanz' && tsQuery
+			? [sql`ts_rank(${repairRequest.searchVector}, ${tsQuery}) desc`, newest]
+			: sort === 'naechste' && distanceKm
+				? [sql`${distanceKm} asc nulls last`, newest]
+				: sort === 'budget-hoch'
+					? [sql`${repairRequest.budgetCents} desc nulls last`, newest]
+					: sort === 'budget-niedrig'
+						? [sql`${repairRequest.budgetCents} asc nulls last`, newest]
+						: [newest];
 
 	const rows = await db
 		.select({

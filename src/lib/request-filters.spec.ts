@@ -45,6 +45,13 @@ describe('parseRequestFilters', () => {
 		expect(f.error).not.toBe('');
 	});
 
+	it('sorts by relevance when searching, unless another order was chosen', () => {
+		expect(parse('q=Display').sort).toBe('relevanz');
+		expect(parse('q=Display&sortierung=budget-hoch').sort).toBe('budget-hoch');
+		expect(parse('q=%20%20').sort).toBe('neu');
+		expect(parse('sortierung=relevanz').sort).toBe('neu');
+	});
+
 	it('falls back to newest for an unknown sort', () => {
 		expect(parse('sortierung=naechste').sort).toBe('naechste');
 		expect(parse('sortierung=toString').sort).toBe('neu');

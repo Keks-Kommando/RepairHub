@@ -1,0 +1,2 @@
+ALTER TABLE "repair_request" ADD COLUMN "search_vector" "tsvector" GENERATED ALWAYS AS (setweight(to_tsvector('german'::regconfig, coalesce("title", '') || ' ' || coalesce("brand", '') || ' ' || coalesce("model", '')), 'A') || setweight(to_tsvector('german'::regconfig, coalesce("description", '')), 'B')) STORED;--> statement-breakpoint
+CREATE INDEX "repair_request_search_idx" ON "repair_request" USING gin ("search_vector");
