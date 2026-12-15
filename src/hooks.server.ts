@@ -7,6 +7,7 @@ import { auth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { user as userTable } from '#lib/server/db/schema.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
+import { hit, RateLimitError, requestIp } from '#lib/server/rate-limit.ts';
 
 const handleBetterAuth: Handle = async ({ event, resolve }) => {
 	const session = await auth.api.getSession({ headers: event.request.headers });
@@ -24,6 +25,20 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
 				.from(userTable)
 				.where(eq(userTable.id, impersonatorId));
 			if (impersonator) event.locals.impersonator = impersonator;
+		}
+	}
+
+	// #57: the app uses its own form actions; Better Auth's HTTP endpoints get a per-IP limit so
+	// they can't be used to get around the limits there.
+	if (event.request.method === 'POST' && event.url.pathname.startsWith('/api/auth/')) {
+		try {
+			await hit('authApi', `ip:${requestIp(event)}`);
+		} catch (e) {
+			if (!(e instanceof RateLimitError)) throw e;
+			return Response.json(
+				{ message: e.message },
+				{ status: 429, headers: { 'Retry-After': String(e.retryAfterSeconds) } }
+			);
 		}
 	}
 

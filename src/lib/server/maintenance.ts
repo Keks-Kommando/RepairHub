@@ -14,6 +14,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { deleteStorageObjects, storageBuckets, storageEnabled } from '#lib/server/storage.ts';
 import { notify } from '#lib/server/notifications.ts';
+import { pruneRateLimits } from '#lib/server/rate-limit.ts';
 import {
 	autoConfirmOrder,
 	cancelUnpaidOrder,
@@ -163,6 +164,13 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 			.limit(BATCH),
 		releasePayout
 	);
+
+	try {
+		await pruneRateLimits();
+	} catch (e) {
+		result.errors++;
+		console.error('Pruning rate limits failed', e);
+	}
 
 	try {
 		const orphans = await findOrphanFiles(ORPHAN_MAX_DELETES);

@@ -12,6 +12,7 @@ import { acceptQuote, getActiveOrderIdForRequest, startPayment } from '#lib/serv
 import { STRIPE_CHECKOUT } from '#lib/server/payments.ts';
 import { getConversationIdFor, startConversation } from '#lib/server/conversations.ts';
 import { DomainError, failOnDomainError } from '#lib/server/errors.ts';
+import { limitUser } from '#lib/server/rate-limit.ts';
 import { canSendQuotes } from '#lib/server/payouts.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
 import { fieldErrors } from '#lib/schemas/form.ts';
@@ -104,6 +105,7 @@ export const actions: Actions = {
 		}
 
 		try {
+			await limitUser(event, 'quote');
 			await createQuote(user.id, event.params.id, parsed.data);
 		} catch (e) {
 			return failOnDomainError(e);

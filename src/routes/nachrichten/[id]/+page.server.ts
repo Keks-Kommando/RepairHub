@@ -8,6 +8,7 @@ import {
 	sendMessage
 } from '#lib/server/conversations.ts';
 import { failOnDomainError } from '#lib/server/errors.ts';
+import { limitUser } from '#lib/server/rate-limit.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
 
 const MAX_LENGTH = 2000;
@@ -43,6 +44,7 @@ export const actions: Actions = {
 		}
 
 		try {
+			await limitUser(event, 'message');
 			await sendMessage(event.params.id, user.id, body, images);
 		} catch (e) {
 			return failOnDomainError(e);

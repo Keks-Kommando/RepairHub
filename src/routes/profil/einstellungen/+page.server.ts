@@ -7,6 +7,7 @@ import { changeEmailSchema, changePasswordSchema } from '#lib/schemas/profile.ts
 import { auth } from '#lib/server/auth.ts';
 import { getOwnProfile, updateNotificationPrefs } from '#lib/server/profiles.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
+import { limitUser, RateLimitError } from '#lib/server/rate-limit.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = event.locals.user;
@@ -40,10 +41,13 @@ export const actions: Actions = {
 
 		const headers = event.request.headers;
 		try {
+			await limitUser(event, 'password');
 			await auth.api.verifyPassword({ body: { password: parsed.data.currentPassword }, headers });
 			await auth.api.changeEmail({ body: { newEmail: parsed.data.email }, headers });
 		} catch (e) {
-			return fail(400, { form: 'email', email, errors: { currentPassword: authErrorMessage(e) } });
+			const status = e instanceof RateLimitError ? 429 : 400;
+			const message = e instanceof RateLimitError ? e.message : authErrorMessage(e);
+			return fail(status, { form: 'email', email, errors: { currentPassword: message } });
 		}
 
 		// Better Auth answers "ok" without changing anything when the address is taken (so it can't
@@ -70,6 +74,7 @@ export const actions: Actions = {
 		}
 
 		try {
+			await limitUser(event, 'password');
 			await auth.api.changePassword({
 				body: {
 					currentPassword: parsed.data.currentPassword,
@@ -79,7 +84,9 @@ export const actions: Actions = {
 				headers: event.request.headers
 			});
 		} catch (e) {
-			return fail(400, { form: 'password', errors: { currentPassword: authErrorMessage(e) } });
+			const status = e instanceof RateLimitError ? 429 : 400;
+			const message = e instanceof RateLimitError ? e.message : authErrorMessage(e);
+			return fail(status, { form: 'password', errors: { currentPassword: message } });
 		}
 		return { saved: 'password' as const };
 	},

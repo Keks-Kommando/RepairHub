@@ -12,6 +12,7 @@ import {
 	uniqueIndex,
 	check,
 	customType,
+	primaryKey,
 	type AnyPgColumn
 } from 'drizzle-orm/pg-core';
 import { user } from './auth.schema';
@@ -506,4 +507,21 @@ export const adminLog = pgTable(
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => [index('admin_log_created_idx').on(table.createdAt)]
+);
+
+/**
+ * Rate limiting (#57): one counter per key and fixed time window. Vercel functions share no
+ * memory, so the counters live here. Old windows are pruned by the daily maintenance.
+ */
+export const rateLimit = pgTable(
+	'rate_limit',
+	{
+		key: text('key').notNull(),
+		windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+		count: integer('count').notNull().default(0)
+	},
+	(t) => [
+		primaryKey({ columns: [t.key, t.windowStart] }),
+		index('rate_limit_window_idx').on(t.windowStart)
+	]
 );

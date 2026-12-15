@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
+import { limitUserOrRespond } from '#lib/server/rate-limit.ts';
 import { DomainError } from '#lib/server/errors.ts';
 import { createPhotoUploads, MAX_REQUEST_PHOTOS, photoTypes } from '#lib/server/storage.ts';
 
@@ -9,9 +10,11 @@ import { createPhotoUploads, MAX_REQUEST_PHOTOS, photoTypes } from '#lib/server/
  * shrunk images (WebP, or JPEG from Safari) straight to storage, then submits the paths with
  * the form. The form action checks that each file exists, is a real image and belongs to the user.
  */
-export const POST: RequestHandler = async ({ request, locals }) => {
+export const POST: RequestHandler = async (event) => {
+	const { request, locals } = event;
 	const user = locals.user;
 	if (!user) error(401, 'Nicht angemeldet');
+	await limitUserOrRespond(event, 'upload');
 
 	const body = z
 		.object({

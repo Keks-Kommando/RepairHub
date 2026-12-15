@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
+import { limitUserOrRespond } from '#lib/server/rate-limit.ts';
 import { getConversationForUser } from '#lib/server/conversations.ts';
 import { DomainError } from '#lib/server/errors.ts';
 import { createChatImageUploads, MAX_CHAT_IMAGES, photoTypes } from '#lib/server/storage.ts';
@@ -10,9 +11,11 @@ import { createChatImageUploads, MAX_CHAT_IMAGES, photoTypes } from '#lib/server
  * gets signed upload URLs for the private chat bucket here, uploads, then sends the paths with
  * the message. Only participants of the conversation get upload URLs.
  */
-export const POST: RequestHandler = async ({ request, locals }) => {
+export const POST: RequestHandler = async (event) => {
+	const { request, locals } = event;
 	const user = locals.user;
 	if (!user) error(401, 'Nicht angemeldet');
+	await limitUserOrRespond(event, 'upload');
 
 	const body = z
 		.object({
