@@ -49,5 +49,10 @@ export const variables = defineEnvVars({
 		description:
 			'Storage bucket for request photos. Use a separate one for local development, e.g. `request-photos-dev`.',
 		schema: (value) => value || 'request-photos'
+	},
+	CHAT_BUCKET: {
+		description:
+			'PRIVATE storage bucket for chat images (#40), served only through signed URLs. Created by `pnpm storage:setup`. Defaults to `chat-images`.',
+		schema: (value) => value || 'chat-images'
 	}
 });

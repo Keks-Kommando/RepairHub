@@ -316,6 +316,23 @@ export const message = pgTable(
 
 export const repairerKind = pgEnum('repairer_kind', ['private', 'business']);
 
+// Images attached to a chat message (#40), at most 4. The files sit in the PRIVATE chat bucket
+// (CHAT_BUCKET) and are only served as short-lived signed URLs to the two participants and admins.
+// A message may consist of images only; then its `body` is an empty string.
+export const messageImage = pgTable(
+	'message_image',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		messageId: uuid('message_id')
+			.notNull()
+			.references(() => message.id, { onDelete: 'cascade' }),
+		storagePath: text('storage_path').notNull().unique(),
+		sortOrder: integer('sort_order').notNull().default(0),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [index('message_image_message_idx').on(table.messageId)]
+);
+
 // Repairer side of an account (Technical.md 6.1): the Stripe Connect part (#32) and the public
 // repairer profile (#30). A row can exist only for payouts; `enabled` says whether the user
 // switched on "Ich repariere auch" and has a public page at /reparateure/[id].

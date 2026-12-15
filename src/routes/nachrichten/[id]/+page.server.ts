@@ -33,14 +33,17 @@ export const actions: Actions = {
 		if (!z.uuid().safeParse(event.params.id).success)
 			return fail(404, { message: 'Nicht gefunden.' });
 
-		const body = (await event.request.formData()).get('body')?.toString().trim() ?? '';
-		if (!body) return fail(400, { body, message: 'Die Nachricht ist leer.' });
+		const formData = await event.request.formData();
+		const body = formData.get('body')?.toString().trim() ?? '';
+		// Paths of images uploaded beforehand (#40); a message may be images only.
+		const images = formData.getAll('images').map(String).filter(Boolean);
+		if (!body && !images.length) return fail(400, { body, message: 'Die Nachricht ist leer.' });
 		if (body.length > MAX_LENGTH) {
 			return fail(400, { body, message: `Höchstens ${MAX_LENGTH} Zeichen.` });
 		}
 
 		try {
-			await sendMessage(event.params.id, user.id, body);
+			await sendMessage(event.params.id, user.id, body, images);
 		} catch (e) {
 			return failOnDomainError(e);
 		}

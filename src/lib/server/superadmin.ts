@@ -23,6 +23,9 @@ import {
 	account,
 	adminLog,
 	category,
+	conversation,
+	message,
+	messageImage,
 	order,
 	orderEvent,
 	quote,
@@ -39,7 +42,7 @@ import { lookupPlz, plzLocation, UNKNOWN_PLZ } from '#lib/server/geo.ts';
 import { autoConfirmDate, releasePayout } from '#lib/server/orders.ts';
 import { refundPayment } from '#lib/server/payments.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
-import { deletePhotos } from '#lib/server/storage.ts';
+import { deleteChatImages, deletePhotos } from '#lib/server/storage.ts';
 import { callStripe, stripeEnabled } from '#lib/server/stripe.ts';
 import {
 	QUOTE_MESSAGES,
@@ -273,6 +276,7 @@ export async function wipeUser(
 	if (target.user.isSuperAdmin) throw new DomainError('Dieses Konto kann nicht gelöscht werden.');
 
 	let photoPaths: string[] = [];
+	let chatPaths: string[] = [];
 	await db.transaction(async (tx) => {
 		if (mode === 'all') {
 			const ownRequests = tx
@@ -280,6 +284,11 @@ export async function wipeUser(
 				.from(repairRequest)
 				.where(eq(repairRequest.customerId, userId));
 			photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, ownRequests));
+			// Every chat they took part in goes with them (cascade), images included.
+			chatPaths = await chatImagePathsWhere(
+				tx,
+				or(eq(conversation.customerId, userId), eq(conversation.repairerId, userId))
+			);
 
 			const orders = await tx
 				.select({ id: order.id, requestId: order.requestId, customerId: order.customerId })
@@ -306,6 +315,8 @@ export async function wipeUser(
 				.from(repairRequest)
 				.where(and(eq(repairRequest.customerId, userId), withoutOrder));
 			photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, deletable));
+			// Chats on their deleted requests go too; other chats stay (anonymised, shared data).
+			chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, deletable));
 			await tx.delete(repairRequest).where(and(eq(repairRequest.customerId, userId), withoutOrder));
 			await tx
 				.delete(quote)
@@ -350,6 +361,7 @@ export async function wipeUser(
 	});
 
 	await deletePhotos(photoPaths);
+	await deleteChatImages(chatPaths);
 	let stripeNote = '';
 	if (closeStripeAccount && target.payout?.stripeAccountId && stripeEnabled) {
 		const accountId = target.payout.stripeAccountId;
@@ -378,6 +390,20 @@ async function photoPathsWhere(tx: Tx, condition: SQL | undefined) {
 	const rows = await tx
 		.select({ path: requestImage.storagePath })
 		.from(requestImage)
+		.where(condition);
+	return rows.map((r) => r.path);
+}
+
+/**
+ * Chat images (#40) of the conversations matching `condition`. Read before deleting: the rows
+ * go by cascade, the files in the private chat bucket are removed after the commit.
+ */
+async function chatImagePathsWhere(tx: Tx, condition: SQL | undefined) {
+	const rows = await tx
+		.select({ path: messageImage.storagePath })
+		.from(messageImage)
+		.innerJoin(message, eq(messageImage.messageId, message.id))
+		.innerJoin(conversation, eq(message.conversationId, conversation.id))
 		.where(condition);
 	return rows.map((r) => r.path);
 }
@@ -529,12 +555,15 @@ async function deleteRequestsWhere(condition: SQL, refund: boolean) {
 	}
 
 	let photoPaths: string[] = [];
+	let chatPaths: string[] = [];
 	await db.transaction(async (tx) => {
 		photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, ids));
+		chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, ids));
 		await tx.delete(order).where(inArray(order.requestId, ids));
 		await tx.delete(repairRequest).where(inArray(repairRequest.id, ids));
 	});
 	await deletePhotos(photoPaths);
+	await deleteChatImages(chatPaths);
 	return { requests: ids.length, refunds, refundErrors };
 }
 
@@ -872,6 +901,7 @@ export async function deleteTestAccounts(actorId: string) {
 	const ids = testUsers.map((u) => u.id);
 	if (!ids.length) return 0;
 	let photoPaths: string[] = [];
+	let chatPaths: string[] = [];
 	await db.transaction(async (tx) => {
 		photoPaths = await photoPathsWhere(
 			tx,
@@ -882,6 +912,10 @@ export async function deleteTestAccounts(actorId: string) {
 					.from(repairRequest)
 					.where(inArray(repairRequest.customerId, ids))
 			)
+		);
+		chatPaths = await chatImagePathsWhere(
+			tx,
+			or(inArray(conversation.customerId, ids), inArray(conversation.repairerId, ids))
 		);
 		const orders = await tx
 			.select({ id: order.id, requestId: order.requestId, customerId: order.customerId })
@@ -900,6 +934,7 @@ export async function deleteTestAccounts(actorId: string) {
 		await tx.delete(user).where(inArray(user.id, ids));
 	});
 	await deletePhotos(photoPaths);
+	await deleteChatImages(chatPaths);
 	await logAction(actorId, 'Testkonten gelöscht', `${ids.length} Konten`);
 	return ids.length;
 }
