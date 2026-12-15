@@ -24,8 +24,8 @@ import { needsReviewSql } from '#lib/server/reviews.ts';
 import { commissionCents, formatCents } from '#lib/money.ts';
 import type { OrderStatus } from '#lib/status.ts';
 
-// Placeholder until the team decides (Technical.md 13).
-const COMMISSION_RATE_BP = 1000;
+// 3 % as in the business plan. Each order stores its own rate, so older orders keep theirs.
+const COMMISSION_RATE_BP = 300;
 export const AUTO_CONFIRM_DAYS = 7;
 /** Unpaid orders are cancelled after this (#49), so a request isn't blocked by an abandoned payment. */
 export const UNPAID_ORDER_HOURS = 24;

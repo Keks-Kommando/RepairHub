@@ -20,7 +20,7 @@ export function parseEuroToCents(input: string): number | null {
 	return Math.round(Number(normalized) * 100);
 }
 
-/** Commission in cents, rounded to whole cents. `rateBp` is in basis points (1000 = 10 %). */
+/** Commission in cents, rounded to whole cents. `rateBp` is in basis points (300 = 3 %). */
 export function commissionCents(priceCents: number, rateBp: number): number {
 	return Math.round((priceCents * rateBp) / 10_000);
 }
