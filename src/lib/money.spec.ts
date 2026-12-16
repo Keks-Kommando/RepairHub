@@ -23,11 +23,12 @@ describe('parseEuroToCents', () => {
 });
 
 describe('commissionCents', () => {
-	it('matches the example in Technical.md', () => {
-		expect(commissionCents(8000, 1000)).toBe(800);
+	it('takes 3 % of the price', () => {
+		expect(commissionCents(8000, 300)).toBe(240);
 	});
 
 	it('rounds to whole cents', () => {
+		expect(commissionCents(1999, 300)).toBe(60);
 		expect(commissionCents(1999, 1000)).toBe(200);
 	});
 });

@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
+import { requireVerifiedEmail } from '#lib/server/auth.ts';
 import {
 	getConversationForUser,
 	listMessages,
@@ -8,6 +9,7 @@ import {
 	sendMessage
 } from '#lib/server/conversations.ts';
 import { failOnDomainError } from '#lib/server/errors.ts';
+import { limitUser } from '#lib/server/rate-limit.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
 
 const MAX_LENGTH = 2000;
@@ -33,14 +35,19 @@ export const actions: Actions = {
 		if (!z.uuid().safeParse(event.params.id).success)
 			return fail(404, { message: 'Nicht gefunden.' });
 
-		const body = (await event.request.formData()).get('body')?.toString().trim() ?? '';
-		if (!body) return fail(400, { body, message: 'Die Nachricht ist leer.' });
+		const formData = await event.request.formData();
+		const body = formData.get('body')?.toString().trim() ?? '';
+		// Paths of images uploaded beforehand (#40); a message may be images only.
+		const images = formData.getAll('images').map(String).filter(Boolean);
+		if (!body && !images.length) return fail(400, { body, message: 'Die Nachricht ist leer.' });
 		if (body.length > MAX_LENGTH) {
 			return fail(400, { body, message: `Höchstens ${MAX_LENGTH} Zeichen.` });
 		}
 
 		try {
-			await sendMessage(event.params.id, user.id, body);
+			requireVerifiedEmail(user);
+			await limitUser(event, 'message');
+			await sendMessage(event.params.id, user.id, body, images);
 		} catch (e) {
 			return failOnDomainError(e);
 		}

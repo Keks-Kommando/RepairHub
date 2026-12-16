@@ -1,6 +1,7 @@
 import type { Actions, PageServerLoad } from './$types';
 import {
 	describeMaintenance,
+	describeOrphans,
 	MAINTENANCE_ACTION,
 	runMaintenance
 } from '#lib/server/maintenance.ts';
@@ -14,5 +15,7 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
 	/** Runs the daily background jobs (#49) right now. */
 	maintenance: (event) =>
-		superAction(event, async (actor) => describeMaintenance(await runMaintenance(actor.id)))
+		superAction(event, async (actor) => describeMaintenance(await runMaintenance(actor.id))),
+	/** Counts orphaned uploads without deleting anything. */
+	orphans: (event) => superAction(event, () => describeOrphans())
 };

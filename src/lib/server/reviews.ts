@@ -2,6 +2,7 @@ import { and, avg, count, desc, eq, isNull, sql, type AnyColumn, type SQL } from
 import { db } from '#lib/server/db/index.ts';
 import { order, repairRequest, review, user } from '#lib/server/db/schema.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
+import { notifySafely } from '#lib/server/notifications.ts';
 import type { ReviewInput } from '#lib/schemas/review.ts';
 
 // Reviews after a completed order, in both directions (Technical.md 3.10).
@@ -43,13 +44,25 @@ export async function createReview(orderId: string, authorId: string, input: Rev
 			const direction: ReviewDirection = isCustomer
 				? 'customer_to_repairer'
 				: 'repairer_to_customer';
+			const subjectId = isCustomer ? current.repairerId : current.customerId;
 			await tx.insert(review).values({
 				orderId,
 				authorId,
-				subjectId: isCustomer ? current.repairerId : current.customerId,
+				subjectId,
 				direction,
 				rating: input.rating,
 				text: input.text || null
+			});
+			const [context] = await tx
+				.select({ authorName: user.name, requestTitle: repairRequest.title })
+				.from(user)
+				.innerJoin(repairRequest, eq(repairRequest.id, current.requestId))
+				.where(eq(user.id, authorId));
+			await notifySafely(tx, subjectId, {
+				type: 'new_review',
+				orderId,
+				authorName: context?.authorName ?? 'Jemand',
+				requestTitle: context?.requestTitle ?? 'Auftrag'
 			});
 
 			// The second review publishes both at once.
@@ -125,8 +138,11 @@ export async function getRatingSummary(userId: string) {
 	};
 }
 
-/** Visible reviews a user received, newest first, for their profile. */
-export async function listReviewsAbout(userId: string, limit = 50) {
+/** Visible reviews a user received, newest first, for their profile; optionally one role only. */
+export async function listReviewsAbout(
+	userId: string,
+	{ direction, limit = 50 }: { direction?: ReviewDirection; limit?: number } = {}
+) {
 	return db
 		.select({
 			...reviewColumns,
@@ -139,7 +155,13 @@ export async function listReviewsAbout(userId: string, limit = 50) {
 		.innerJoin(order, eq(review.orderId, order.id))
 		.innerJoin(repairRequest, eq(order.requestId, repairRequest.id))
 		.innerJoin(user, eq(review.authorId, user.id))
-		.where(and(eq(review.subjectId, userId), isVisible))
+		.where(
+			and(
+				eq(review.subjectId, userId),
+				isVisible,
+				direction ? eq(review.direction, direction) : undefined
+			)
+		)
 		.orderBy(desc(review.createdAt))
 		.limit(limit);
 }

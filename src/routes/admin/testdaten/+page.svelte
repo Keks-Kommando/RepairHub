@@ -94,7 +94,10 @@
 						bind:group={scope}
 						class="border-edge text-red-400"
 					/>
-					Nur Testanfragen
+					<span>
+						Nur Testanfragen
+						<span class="text-neutral-400">(vom Generator oder von einem Testkonto erstellt)</span>
+					</span>
 				</label>
 				<label class="flex items-center gap-2">
 					<input

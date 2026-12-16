@@ -1,7 +1,9 @@
 // Supabase Storage over its REST API (Technical.md 8: only reached through our server).
 // Request photos are public like the request itself, so they sit in a public bucket and are
 // served straight from Supabase. File names are random UUIDs, so they can't be guessed.
-import { SUPABASE_SECRET_KEY, SUPABASE_URL, STORAGE_BUCKET } from '$app/env/private';
+// Chat images (#40) are private: they sit in a private bucket and are only handed out as
+// short-lived signed URLs to the two participants and admins (/api/chat-images/[id]).
+import { CHAT_BUCKET, SUPABASE_SECRET_KEY, SUPABASE_URL, STORAGE_BUCKET } from '$app/env/private';
 import { DomainError } from '#lib/server/errors.ts';
 export { MAX_PHOTOS as MAX_REQUEST_PHOTOS } from '#lib/schemas/request.ts';
 
@@ -9,6 +11,9 @@ export { MAX_PHOTOS as MAX_REQUEST_PHOTOS } from '#lib/schemas/request.ts';
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
 export const storageEnabled = Boolean(SUPABASE_URL && SUPABASE_SECRET_KEY);
+
+/** The buckets this deployment uses, e.g. for the orphan cleanup (#49). */
+export const storageBuckets = { photos: STORAGE_BUCKET, chat: CHAT_BUCKET } as const;
 
 function config() {
 	if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
@@ -39,12 +44,11 @@ export function photoUrl(path: string): string {
 }
 
 /** Signed URLs the browser can PUT one image each to, valid for 2 hours. */
-export async function createPhotoUploads(userId: string, types: PhotoType[]) {
+async function createUploads(bucket: string, paths: string[]) {
 	const { base, headers } = config();
 	return Promise.all(
-		types.map(async (type) => {
-			const path = `${userId}/${crypto.randomUUID()}.${photoTypes[type]}`;
-			const res = await fetch(`${base}/object/upload/sign/${STORAGE_BUCKET}/${encodePath(path)}`, {
+		paths.map(async (path) => {
+			const res = await fetch(`${base}/object/upload/sign/${bucket}/${encodePath(path)}`, {
 				method: 'POST',
 				headers
 			});
@@ -55,13 +59,24 @@ export async function createPhotoUploads(userId: string, types: PhotoType[]) {
 	);
 }
 
+export function createPhotoUploads(userId: string, types: PhotoType[]) {
+	return createUploads(
+		STORAGE_BUCKET,
+		types.map((type) => `${userId}/${crypto.randomUUID()}.${photoTypes[type]}`)
+	);
+}
+
 /**
  * Checks that an uploaded photo exists, really is an image of the type its name says, and is
  * within the size limit. Reads only the first 16 bytes.
  */
-export async function verifyPhoto(path: string): Promise<boolean> {
+export function verifyPhoto(path: string): Promise<boolean> {
+	return verifyImage(STORAGE_BUCKET, path);
+}
+
+async function verifyImage(bucket: string, path: string): Promise<boolean> {
 	const { base, headers } = config();
-	const res = await fetch(`${base}/object/authenticated/${STORAGE_BUCKET}/${encodePath(path)}`, {
+	const res = await fetch(`${base}/object/authenticated/${bucket}/${encodePath(path)}`, {
 		headers: { ...headers, Range: 'bytes=0-15' }
 	});
 	if (!res.ok) return false;
@@ -75,11 +90,15 @@ export async function verifyPhoto(path: string): Promise<boolean> {
 }
 
 /** Best effort: a leftover file only costs storage, so failures are logged, not thrown. */
-export async function deletePhotos(paths: string[]) {
+export function deletePhotos(paths: string[]) {
+	return deleteFiles(STORAGE_BUCKET, paths);
+}
+
+async function deleteFiles(bucket: string, paths: string[]) {
 	if (!paths.length || !storageEnabled) return;
 	const { base, headers } = config();
 	try {
-		const res = await fetch(`${base}/object/${STORAGE_BUCKET}`, {
+		const res = await fetch(`${base}/object/${bucket}`, {
 			method: 'DELETE',
 			headers: { ...headers, 'Content-Type': 'application/json' },
 			body: JSON.stringify({ prefixes: paths })
@@ -88,4 +107,72 @@ export async function deletePhotos(paths: string[]) {
 	} catch (e) {
 		console.error('Storage delete failed', e);
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Chat images (#40)
+
+import { chatImagePath } from '#lib/chat-images.ts';
+export { MAX_CHAT_IMAGES } from '#lib/chat-images.ts';
+
+export function createChatImageUploads(conversationId: string, userId: string, types: PhotoType[]) {
+	return createUploads(
+		CHAT_BUCKET,
+		types.map((type) => chatImagePath(conversationId, userId, photoTypes[type]))
+	);
+}
+
+export function verifyChatImage(path: string): Promise<boolean> {
+	return verifyImage(CHAT_BUCKET, path);
+}
+
+/** How long a link to a chat image works. The page asks for a new one on every load. */
+export const CHAT_IMAGE_URL_SECONDS = 60;
+
+export async function chatImageSignedUrl(path: string): Promise<string> {
+	const { base, headers } = config();
+	const res = await fetch(`${base}/object/sign/${CHAT_BUCKET}/${encodePath(path)}`, {
+		method: 'POST',
+		headers: { ...headers, 'Content-Type': 'application/json' },
+		body: JSON.stringify({ expiresIn: CHAT_IMAGE_URL_SECONDS })
+	});
+	if (!res.ok) throw new Error(`Storage sign failed: ${res.status} ${await res.text()}`);
+	const { signedURL } = (await res.json()) as { signedURL: string };
+	return `${base}${signedURL}`;
+}
+
+export function deleteChatImages(paths: string[]) {
+	return deleteFiles(CHAT_BUCKET, paths);
+}
+
+/**
+ * Deletes files and returns how many Storage removed. Unlike the best-effort helpers above it
+ * throws, so the cleanup job can report a failure.
+ */
+export async function deleteStorageObjects(bucket: string, paths: string[]): Promise<number> {
+	if (!paths.length) return 0;
+	const { base, headers } = config();
+	const res = await fetch(`${base}/object/${bucket}`, {
+		method: 'DELETE',
+		headers: { ...headers, 'Content-Type': 'application/json' },
+		body: JSON.stringify({ prefixes: paths })
+	});
+	if (!res.ok) throw new Error(`Storage delete failed: ${res.status} ${await res.text()}`);
+	return ((await res.json()) as unknown[]).length;
+}
+
+/** Signed links for many chat images at once (data export, #16), valid for `seconds`. */
+export async function chatImageSignedUrls(paths: string[], seconds: number) {
+	if (!paths.length) return new Map<string, string>();
+	const { base, headers } = config();
+	const res = await fetch(`${base}/object/sign/${CHAT_BUCKET}`, {
+		method: 'POST',
+		headers: { ...headers, 'Content-Type': 'application/json' },
+		body: JSON.stringify({ expiresIn: seconds, paths })
+	});
+	if (!res.ok) throw new Error(`Storage sign failed: ${res.status} ${await res.text()}`);
+	const signed = (await res.json()) as { path: string; signedURL: string | null }[];
+	return new Map(
+		signed.filter((s) => s.signedURL).map((s) => [s.path, `${base}${s.signedURL}`] as const)
+	);
 }

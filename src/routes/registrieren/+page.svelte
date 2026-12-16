@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import GoogleButton from '#lib/components/GoogleButton.svelte';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 </script>
 
 <svelte:head><title>Registrieren – RepairHub</title></svelte:head>
@@ -53,6 +54,15 @@
 			Registrieren
 		</button>
 	</form>
+	{#if data.googleEnabled}
+		<div class="mt-4 space-y-3">
+			<p class="text-center text-xs tracking-wide text-neutral-500 uppercase">oder</p>
+			<GoogleButton
+				label="Mit Google registrieren"
+				redirectTo={page.url.searchParams.get('redirectTo') ?? ''}
+			/>
+		</div>
+	{/if}
 	<p class="mt-4 text-center text-sm text-neutral-300">
 		Schon registriert?
 		<a href="/anmelden{page.url.search}" class="text-emerald-400 hover:underline">Anmelden</a>

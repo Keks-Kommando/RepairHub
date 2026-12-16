@@ -49,5 +49,34 @@ export const variables = defineEnvVars({
 		description:
 			'Storage bucket for request photos. Use a separate one for local development, e.g. `request-photos-dev`.',
 		schema: (value) => value || 'request-photos'
+	},
+	RESEND_API_KEY: {
+		description:
+			'Resend API key (`re_…`) for emails (#51). Without it (or without MAIL_FROM) no email is sent; they are only listed under Admin → Einrichtung.',
+		schema: (value) => value || undefined
+	},
+	MAIL_FROM: {
+		description:
+			'Sender for emails, on a domain verified in Resend, e.g. `RepairHub <hallo@repairhub.de>`.',
+		schema: (value) => value?.trim() || undefined
+	},
+	RESEND_API_URL: {
+		description:
+			'Only for tests: another address for the Resend API (a local mock). Defaults to `https://api.resend.com`.',
+		schema: (value) => (value || 'https://api.resend.com').replace(/\/$/, '')
+	},
+	GOOGLE_CLIENT_ID: {
+		description:
+			'OAuth client ID (`….apps.googleusercontent.com`) for "Mit Google anmelden" (#12). Without it (or the secret) the button is hidden.',
+		schema: (value) => value?.trim() || undefined
+	},
+	GOOGLE_CLIENT_SECRET: {
+		description: 'OAuth client secret (`GOCSPX-…`) belonging to GOOGLE_CLIENT_ID.',
+		schema: (value) => value?.trim() || undefined
+	},
+	CHAT_BUCKET: {
+		description:
+			'PRIVATE storage bucket for chat images (#40), served only through signed URLs. Created by `pnpm storage:setup`. Defaults to `chat-images`.',
+		schema: (value) => value || 'chat-images'
 	}
 });

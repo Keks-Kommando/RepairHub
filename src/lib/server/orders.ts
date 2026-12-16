@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { db } from '#lib/server/db/index.ts';
 import {
 	conversation,
+	dispute,
 	order,
 	orderEvent,
 	quote,
@@ -16,16 +17,18 @@ import {
 	expireCheckoutSession,
 	refundPayment,
 	retrieveCheckoutSession,
+	findOrderTransfer,
 	transferPayout,
 	type CheckoutSession
 } from '#lib/server/payments.ts';
 import { stripeEnabled } from '#lib/server/stripe.ts';
 import { needsReviewSql } from '#lib/server/reviews.ts';
 import { commissionCents, formatCents } from '#lib/money.ts';
+import { notifySafely } from '#lib/server/notifications.ts';
 import type { OrderStatus } from '#lib/status.ts';
 
-// Placeholder until the team decides (Technical.md 13).
-const COMMISSION_RATE_BP = 1000;
+// 3 % as in the business plan. Each order stores its own rate, so older orders keep theirs.
+const COMMISSION_RATE_BP = 300;
 export const AUTO_CONFIRM_DAYS = 7;
 /** Unpaid orders are cancelled after this (#49), so a request isn't blocked by an abandoned payment. */
 export const UNPAID_ORDER_HOURS = 24;
@@ -71,12 +74,13 @@ export async function acceptQuote(customerId: string, quoteId: string): Promise<
 			.set({ status: 'assigned' })
 			.where(eq(repairRequest.id, row.request.id));
 		await tx.update(quote).set({ status: 'accepted' }).where(eq(quote.id, quoteId));
-		await tx
+		const rejected = await tx
 			.update(quote)
 			.set({ status: 'rejected' })
 			.where(
 				and(eq(quote.requestId, row.request.id), eq(quote.status, 'pending'), ne(quote.id, quoteId))
-			);
+			)
+			.returning({ repairerId: quote.repairerId });
 
 		const commission = commissionCents(row.quote.priceCents, COMMISSION_RATE_BP);
 		const [created] = await tx
@@ -104,11 +108,66 @@ export async function acceptQuote(customerId: string, quoteId: string): Promise<
 				: 'Angebot angenommen (Zahlung übersprungen, Stripe ist nicht eingerichtet)'
 		});
 
+		await notifySafely(tx, row.quote.repairerId, {
+			type: 'quote_accepted',
+			orderId: created.id,
+			requestTitle: row.request.title
+		});
+		await notifySafely(
+			tx,
+			rejected.map((q) => q.repairerId),
+			{ type: 'quote_rejected', requestId: row.request.id, requestTitle: row.request.title }
+		);
+
 		return created.id;
 	});
 }
 
 type Party = 'customer' | 'repairer' | 'either';
+
+/**
+ * Who hears about a status change (#41). Paid, in progress and repaired always concern one side;
+ * completed and cancelled go to whoever didn't do it (both when the system did).
+ */
+const notifiedRoles: Partial<Record<OrderStatus, ('customer' | 'repairer')[] | 'others'>> = {
+	paid: ['repairer'],
+	in_progress: ['customer'],
+	repaired: ['customer'],
+	completed: 'others',
+	cancelled: 'others'
+};
+
+async function notifyStatusChange(
+	tx: Tx,
+	current: typeof order.$inferSelect,
+	to: OrderStatus,
+	actorId: string | null,
+	extra: { autoConfirmAt?: Date | null; reason?: string }
+) {
+	const roles = notifiedRoles[to];
+	if (!roles) return;
+	const [request] = await tx
+		.select({ title: repairRequest.title })
+		.from(repairRequest)
+		.where(eq(repairRequest.id, current.requestId));
+	const recipients =
+		roles === 'others'
+			? (['customer', 'repairer'] as const).filter(
+					(role) => (role === 'customer' ? current.customerId : current.repairerId) !== actorId
+				)
+			: roles;
+	for (const role of recipients) {
+		await notifySafely(tx, role === 'customer' ? current.customerId : current.repairerId, {
+			type: `order_${to}` as 'order_paid',
+			orderId: current.id,
+			requestTitle: request?.title ?? 'Auftrag',
+			role,
+			automatic: actorId === null,
+			autoConfirmAt: extra.autoConfirmAt,
+			reason: extra.reason
+		});
+	}
+}
 
 /**
  * Shared core of every status change (Technical.md 6.2): locks the order, checks
@@ -156,6 +215,11 @@ async function transition(
 		fromStatus: current.status,
 		toStatus: opts.to,
 		note: opts.note || null
+	});
+	await notifyStatusChange(tx, current, opts.to, opts.actorId, {
+		autoConfirmAt: opts.set?.autoConfirmAt,
+		// Only a reason someone typed; automatic notes are covered by the notification text.
+		reason: opts.to === 'cancelled' && opts.actorId ? opts.note : undefined
 	});
 
 	return current;
@@ -314,6 +378,16 @@ async function cancelInTx(tx: Tx, orderId: string, actorId: string | null, reaso
 			toStatus: 'cancelled',
 			note: `${formatCents(cancelled.priceCents)} werden erstattet. Die Gutschrift dauert je nach Zahlungsart ein paar Tage.`
 		});
+		const [request] = await tx
+			.select({ title: repairRequest.title })
+			.from(repairRequest)
+			.where(eq(repairRequest.id, cancelled.requestId));
+		await notifySafely(tx, cancelled.customerId, {
+			type: 'order_refunded',
+			orderId,
+			requestTitle: request?.title ?? 'Auftrag',
+			amountCents: cancelled.priceCents
+		});
 	} else if (cancelled.status === 'awaiting_payment' && cancelled.stripeCheckoutSessionId) {
 		await expireCheckoutSession(cancelled.stripeCheckoutSessionId);
 	}
@@ -463,19 +537,43 @@ export async function releasePayout(orderId: string): Promise<boolean> {
 		});
 		if (profile?.stripeStatus !== 'active' || !profile.stripeAccountId) return false;
 
-		const transferId = await transferPayout({
-			orderId,
-			paymentIntentId: current.stripePaymentIntentId,
-			amountCents: current.payoutCents,
-			destination: profile.stripeAccountId
-		});
+		// After a dispute (#53) the repairer gets the decided share, not the original payout.
+		const [settled] = await tx
+			.select({ payoutCents: dispute.payoutCents })
+			.from(dispute)
+			.where(and(eq(dispute.orderId, orderId), eq(dispute.status, 'resolved')));
+		const amountCents = settled ? (settled.payoutCents ?? 0) : current.payoutCents;
+		if (amountCents <= 0) return false;
+
+		// The order row is locked, so no second run can race us. A transfer that reached Stripe but
+		// not our database counts as done; otherwise a fresh key per attempt, because Stripe
+		// replays a failed call (or refuses changed parameters) for the same key for 24 h.
+		const transferId =
+			(await findOrderTransfer(orderId))?.id ??
+			(await transferPayout({
+				orderId,
+				paymentIntentId: current.stripePaymentIntentId,
+				amountCents,
+				destination: profile.stripeAccountId,
+				idempotencyKey: `transfer-${orderId}-${Date.now()}`
+			}));
 		await tx.update(order).set({ stripeTransferId: transferId }).where(eq(order.id, orderId));
 		await tx.insert(orderEvent).values({
 			orderId,
 			actorId: null,
 			fromStatus: 'completed',
 			toStatus: 'completed',
-			note: `${formatCents(current.payoutCents)} an den Reparateur ausgezahlt`
+			note: `${formatCents(amountCents)} an den Reparateur ausgezahlt`
+		});
+		const [request] = await tx
+			.select({ title: repairRequest.title })
+			.from(repairRequest)
+			.where(eq(repairRequest.id, current.requestId));
+		await notifySafely(tx, current.repairerId, {
+			type: 'payout_sent',
+			orderId,
+			requestTitle: request?.title ?? 'Auftrag',
+			amountCents
 		});
 		return true;
 	});

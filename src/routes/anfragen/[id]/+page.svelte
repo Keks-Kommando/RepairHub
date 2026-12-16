@@ -50,6 +50,7 @@
 			: '';
 		return `Anfrage wirklich zurückziehen?${warning} Das kann nicht rückgängig gemacht werden.`;
 	});
+	import ReportButton from '#lib/components/ReportButton.svelte';
 </script>
 
 <svelte:head><title>{request.title} – RepairHub</title></svelte:head>
@@ -89,12 +90,15 @@
 		{/if}
 	</div>
 	<h1 class="mt-1 text-3xl font-semibold tracking-tight">{request.title}</h1>
-	<p class="mt-1 text-sm text-neutral-400">
+	<div class="mt-1 text-sm text-neutral-400">
 		von <a href="/nutzer/{request.customerId}" class="hover:underline">{request.customerName}</a> · {request.createdAt.toLocaleDateString(
 			'de-DE'
 		)} · {request.plz}
 		{request.city}
-	</p>
+		{#if !data.isOwner}
+			· <ReportButton targetType="request" targetId={request.id} />
+		{/if}
+	</div>
 
 	{#if photo}
 		<div class="mt-6">
@@ -210,7 +214,7 @@
 {/if}
 
 {#if data.isOwner}
-	<section class="mt-8">
+	<section id="angebote" class="mt-8 scroll-mt-24">
 		<h2 class="mb-3 text-xl font-semibold">Angebote ({data.quotes.length})</h2>
 
 		{#if data.orderId}
@@ -231,9 +235,21 @@
 							<div class="flex items-center gap-2">
 								<Avatar name={q.repairerName} image={q.repairerImage} size="sm" />
 								<div>
-									<a href="/nutzer/{q.repairerId}" class="font-medium hover:underline">
+									<a
+										href={q.repairerHasPage
+											? `/reparateure/${q.repairerId}`
+											: `/nutzer/${q.repairerId}`}
+										class="font-medium hover:underline"
+									>
 										{q.repairerName}
 									</a>
+									{#if q.repairerIsBusiness}
+										<span
+											class="ml-1 rounded bg-emerald-400/10 px-1.5 py-0.5 text-xs font-semibold text-emerald-300"
+										>
+											Gewerblich
+										</span>
+									{/if}
 									<div class="flex flex-wrap items-center gap-x-2 text-xs">
 										<Stars rating={q.ratingAverage} count={q.ratingCount} />
 										{#if q.distanceKm !== null}

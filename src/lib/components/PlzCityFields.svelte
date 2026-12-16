@@ -6,7 +6,9 @@
 		required = false,
 		plzError,
 		cityError,
-		cityClass = ''
+		cityClass = '',
+		plzName = 'plz',
+		cityName = 'city'
 	}: {
 		plz: string;
 		city: string;
@@ -15,6 +17,9 @@
 		cityError?: string;
 		/** Extra classes for the Ort label, e.g. a grid span. */
 		cityClass?: string;
+		/** Field names, for a second PLZ/Ort pair in the same form. */
+		plzName?: string;
+		cityName?: string;
 	} = $props();
 
 	const listId = $props.id();
@@ -49,7 +54,7 @@
 <label class="block">
 	<span class="text-sm font-medium">PLZ{required ? ' *' : ''}</span>
 	<input
-		name="plz"
+		name={plzName}
 		{required}
 		inputmode="numeric"
 		pattern={'[0-9]{5}'}
@@ -69,7 +74,7 @@
 	<span class="text-sm font-medium">Ort{required ? ' *' : ''}</span>
 	<input
 		bind:this={cityInput}
-		name="city"
+		name={cityName}
 		{required}
 		maxlength="80"
 		autocomplete="address-level2"

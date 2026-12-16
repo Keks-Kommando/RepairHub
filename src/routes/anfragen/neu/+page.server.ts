@@ -1,8 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { requireVerifiedEmail } from '#lib/server/auth.ts';
 import { fieldErrors } from '#lib/schemas/form.ts';
 import { readRequestForm, repairRequestSchema } from '#lib/schemas/request.ts';
 import { failOnDomainError } from '#lib/server/errors.ts';
+import { limitUser } from '#lib/server/rate-limit.ts';
 import { lookupPlz, UNKNOWN_PLZ } from '#lib/server/geo.ts';
 import { getOwnProfile } from '#lib/server/profiles.ts';
 import { createRequest, listCategoryTree } from '#lib/server/requests.ts';
@@ -38,6 +40,8 @@ export const actions: Actions = {
 
 		let created: { id: string };
 		try {
+			requireVerifiedEmail(user);
+			await limitUser(event, 'request');
 			created = await createRequest(user.id, parsed.data);
 		} catch (e) {
 			return failOnDomainError(e);

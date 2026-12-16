@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
+import { requireVerifiedEmail } from '#lib/server/auth.ts';
 import { closeRequest, getRequest, renewRequest } from '#lib/server/requests.ts';
 import {
 	createQuote,
@@ -12,6 +13,7 @@ import { acceptQuote, getActiveOrderIdForRequest, startPayment } from '#lib/serv
 import { STRIPE_CHECKOUT } from '#lib/server/payments.ts';
 import { getConversationIdFor, startConversation } from '#lib/server/conversations.ts';
 import { DomainError, failOnDomainError } from '#lib/server/errors.ts';
+import { limitUser } from '#lib/server/rate-limit.ts';
 import { canSendQuotes } from '#lib/server/payouts.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
 import { fieldErrors } from '#lib/schemas/form.ts';
@@ -25,6 +27,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	const userId = locals.user?.id;
 	const isOwner = userId === request.customerId;
+	// Hidden after a report (#52): only the owner and admins still see it.
+	if (request.hiddenAt && !isOwner && !locals.user?.isAdmin) error(404, 'Anfrage nicht gefunden');
 
 	if (isOwner) {
 		const [quotes, orderId] = await Promise.all([
@@ -104,6 +108,8 @@ export const actions: Actions = {
 		}
 
 		try {
+			requireVerifiedEmail(user);
+			await limitUser(event, 'quote');
 			await createQuote(user.id, event.params.id, parsed.data);
 		} catch (e) {
 			return failOnDomainError(e);
@@ -117,6 +123,11 @@ export const actions: Actions = {
 
 		let conversationId: string;
 		try {
+			requireVerifiedEmail(user);
+			// Only new conversations count; reopening an existing one is free.
+			if (!(await getConversationIdFor(event.params.id, user.id))) {
+				await limitUser(event, 'conversation');
+			}
 			conversationId = await startConversation(user.id, event.params.id);
 		} catch (e) {
 			return failOnDomainError(e);

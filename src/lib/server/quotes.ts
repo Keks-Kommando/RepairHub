@@ -1,7 +1,16 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { conversation, order, plz, quote, repairRequest, user } from '#lib/server/db/schema.ts';
+import {
+	conversation,
+	order,
+	plz,
+	quote,
+	repairerProfile,
+	repairRequest,
+	user
+} from '#lib/server/db/schema.ts';
 import { ensureConversation } from '#lib/server/conversations.ts';
+import { notifySafely } from '#lib/server/notifications.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { canSendQuotes } from '#lib/server/payouts.ts';
 import { repairerRatingColumns } from '#lib/server/reviews.ts';
@@ -46,6 +55,17 @@ export async function createQuote(repairerId: string, requestId: string, input: 
 			});
 			// A quote starts the chat between customer and repairer (Technical.md 3.9).
 			await ensureConversation(tx, request, repairerId);
+			const [repairer] = await tx
+				.select({ name: user.name })
+				.from(user)
+				.where(eq(user.id, repairerId));
+			await notifySafely(tx, request.customerId, {
+				type: 'new_quote',
+				requestId,
+				requestTitle: request.title,
+				repairerName: repairer?.name ?? 'Ein Reparateur',
+				priceCents: input.price
+			});
 		});
 	} catch (error) {
 		if (isUniqueViolation(error)) {
@@ -92,6 +112,9 @@ export async function listQuotesForRequest(requestId: string) {
 			repairerName: user.name,
 			repairerImage: user.image,
 			repairerBanned: sql<boolean>`${user.bannedAt} is not null`,
+			// Has a public repairer page (#31); then the comparison links there.
+			repairerHasPage: sql<boolean>`coalesce(${repairerProfile.enabled}, false)`,
+			repairerIsBusiness: sql<boolean>`coalesce(${repairerProfile.enabled} and ${repairerProfile.kind} = 'business', false)`,
 			...repairerRatingColumns(quote.repairerId),
 			// Null when the repairer has no PLZ in their profile.
 			distanceKm: sql<number | null>`ST_Distance(
@@ -104,6 +127,7 @@ export async function listQuotesForRequest(requestId: string) {
 		.from(quote)
 		.innerJoin(repairRequest, eq(quote.requestId, repairRequest.id))
 		.innerJoin(user, eq(quote.repairerId, user.id))
+		.leftJoin(repairerProfile, eq(repairerProfile.userId, quote.repairerId))
 		.leftJoin(order, eq(order.quoteId, quote.id))
 		.leftJoin(
 			conversation,

@@ -3,7 +3,9 @@ import { APIError } from 'better-auth/api';
 import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
 import { auth } from '#lib/server/auth.ts';
+import { hit, RateLimitError, requestIp } from '#lib/server/rate-limit.ts';
 import { safeRedirectTarget } from '#lib/server/redirect.ts';
+import { google } from '#lib/server/app-origin.ts';
 
 const signUpSchema = z.object({
 	name: z.string().trim().min(2, 'Bitte einen Namen angeben').max(50),
@@ -13,7 +15,7 @@ const signUpSchema = z.object({
 
 export const load: PageServerLoad = (event) => {
 	if (event.locals.user) return redirect(302, safeRedirectTarget(event.url));
-	return {};
+	return { googleEnabled: google.enabled };
 };
 
 export const actions: Actions = {
@@ -27,8 +29,10 @@ export const actions: Actions = {
 		}
 
 		try {
+			await hit('signup', `ip:${requestIp(event)}`);
 			await auth.api.signUpEmail({ body: parsed.data });
 		} catch (error) {
+			if (error instanceof RateLimitError) return fail(429, { ...values, message: error.message });
 			if (error instanceof APIError) {
 				const message =
 					error.body?.code === 'USER_ALREADY_EXISTS'

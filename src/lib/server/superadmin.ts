@@ -23,6 +23,11 @@ import {
 	account,
 	adminLog,
 	category,
+	conversation,
+	message,
+	emailOutbox,
+	messageImage,
+	notification,
 	order,
 	orderEvent,
 	quote,
@@ -31,14 +36,16 @@ import {
 	requestImage,
 	session,
 	user,
+	userAddress,
 	userAvatar
 } from '#lib/server/db/schema.ts';
+import { isTestRequest } from '#lib/server/test-data.ts';
 import { DomainError, failOnDomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { lookupPlz, plzLocation, UNKNOWN_PLZ } from '#lib/server/geo.ts';
 import { autoConfirmDate, releasePayout } from '#lib/server/orders.ts';
 import { refundPayment } from '#lib/server/payments.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
-import { deletePhotos } from '#lib/server/storage.ts';
+import { deleteChatImages, deletePhotos } from '#lib/server/storage.ts';
 import { callStripe, stripeEnabled } from '#lib/server/stripe.ts';
 import {
 	QUOTE_MESSAGES,
@@ -272,6 +279,7 @@ export async function wipeUser(
 	if (target.user.isSuperAdmin) throw new DomainError('Dieses Konto kann nicht gelöscht werden.');
 
 	let photoPaths: string[] = [];
+	let chatPaths: string[] = [];
 	await db.transaction(async (tx) => {
 		if (mode === 'all') {
 			const ownRequests = tx
@@ -279,6 +287,11 @@ export async function wipeUser(
 				.from(repairRequest)
 				.where(eq(repairRequest.customerId, userId));
 			photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, ownRequests));
+			// Every chat they took part in goes with them (cascade), images included.
+			chatPaths = await chatImagePathsWhere(
+				tx,
+				or(eq(conversation.customerId, userId), eq(conversation.repairerId, userId))
+			);
 
 			const orders = await tx
 				.select({ id: order.id, requestId: order.requestId, customerId: order.customerId })
@@ -299,55 +312,16 @@ export async function wipeUser(
 			// account) goes with the user through ON DELETE CASCADE.
 			await tx.delete(user).where(eq(user.id, userId));
 		} else {
-			const withoutOrder = sql`not exists (select 1 from ${order} o where o.request_id = ${repairRequest.id})`;
-			const deletable = tx
-				.select({ id: repairRequest.id })
-				.from(repairRequest)
-				.where(and(eq(repairRequest.customerId, userId), withoutOrder));
-			photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, deletable));
-			await tx.delete(repairRequest).where(and(eq(repairRequest.customerId, userId), withoutOrder));
-			await tx
-				.delete(quote)
-				.where(
-					and(
-						eq(quote.repairerId, userId),
-						sql`not exists (select 1 from ${order} o where o.quote_id = ${quote.id})`
-					)
-				);
-			await tx.delete(account).where(eq(account.userId, userId));
-			await tx.delete(session).where(eq(session.userId, userId));
-			await tx.delete(userAvatar).where(eq(userAvatar.userId, userId));
-			await tx
-				.update(user)
-				.set({
-					name: 'Gelöschter Nutzer',
-					email: `geloescht-${userId}@repairhub.invalid`,
-					emailVerified: false,
-					image: null,
-					bio: null,
-					plz: null,
-					city: null,
-					isAdmin: false,
-					mustChangePassword: false,
-					deletedAt: new Date()
-				})
-				.where(eq(user.id, userId));
+			({ photoPaths, chatPaths } = await anonymiseInTx(tx, userId));
 		}
 	});
 
 	await deletePhotos(photoPaths);
-	let stripeNote = '';
-	if (closeStripeAccount && target.payout?.stripeAccountId && stripeEnabled) {
-		const accountId = target.payout.stripeAccountId;
-		try {
-			await callStripe((s) =>
-				s.v2.core.accounts.close(accountId, { applied_configurations: ['recipient'] })
-			);
-			stripeNote = 'Stripe-Konto geschlossen';
-		} catch {
-			stripeNote = 'Stripe-Konto konnte nicht geschlossen werden';
-		}
-	}
+	await deleteChatImages(chatPaths);
+	const stripeNote =
+		closeStripeAccount && target.payout?.stripeAccountId
+			? await closePayoutAccount(target.payout.stripeAccountId)
+			: '';
 	await logAction(
 		actorId,
 		mode === 'all' ? 'Nutzer komplett gelöscht' : 'Nutzer anonymisiert',
@@ -357,6 +331,98 @@ export async function wipeUser(
 	return stripeNote;
 }
 
+/** Closes a repairer's Stripe connected account (sandbox); returns a note for the log. */
+export async function closePayoutAccount(accountId: string): Promise<string> {
+	if (!stripeEnabled) return '';
+	try {
+		await callStripe((s) =>
+			s.v2.core.accounts.close(accountId, { applied_configurations: ['recipient'] })
+		);
+		return 'Stripe-Konto geschlossen';
+	} catch {
+		return 'Stripe-Konto konnte nicht geschlossen werden';
+	}
+}
+
+/**
+ * The `anonymise` wipe (also used when users delete their own account, #16): their own
+ * requests and quotes without orders go, with photos and chats on them; orders, chats and
+ * reviews with others stay, shown as "Gelöschter Nutzer". Login, sessions, avatar, address,
+ * notifications and the images they sent in the remaining chats go too. Returns the storage
+ * paths to delete after the commit.
+ */
+export async function anonymiseInTx(tx: Tx, userId: string) {
+	const withoutOrder = sql`not exists (select 1 from ${order} o where o.request_id = ${repairRequest.id})`;
+	const deletable = tx
+		.select({ id: repairRequest.id })
+		.from(repairRequest)
+		.where(and(eq(repairRequest.customerId, userId), withoutOrder));
+	const photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, deletable));
+	// Chats on their deleted requests go too; other chats stay (anonymised, shared data).
+	let chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, deletable));
+	await tx.delete(repairRequest).where(and(eq(repairRequest.customerId, userId), withoutOrder));
+	await tx
+		.delete(quote)
+		.where(
+			and(
+				eq(quote.repairerId, userId),
+				sql`not exists (select 1 from ${order} o where o.quote_id = ${quote.id})`
+			)
+		);
+	await tx.delete(account).where(eq(account.userId, userId));
+	await tx.delete(session).where(eq(session.userId, userId));
+	await tx.delete(userAvatar).where(eq(userAvatar.userId, userId));
+	// Private addresses (#17, #45) go completely; open orders then show "no address".
+	await tx.delete(userAddress).where(eq(userAddress.userId, userId));
+	// The public repairer page (#31) goes, and with it the business details.
+	await tx
+		.update(repairerProfile)
+		.set({
+			enabled: false,
+			companyName: null,
+			vatId: null,
+			description: null,
+			categoryIds: [],
+			serviceRadiusKm: null,
+			handoverModes: []
+		})
+		.where(eq(repairerProfile.userId, userId));
+	await tx
+		.update(user)
+		.set({
+			name: 'Gelöschter Nutzer',
+			email: `geloescht-${userId}@repairhub.invalid`,
+			emailVerified: false,
+			image: null,
+			bio: null,
+			plz: null,
+			city: null,
+			isAdmin: false,
+			mustChangePassword: false,
+			deletedAt: new Date()
+		})
+		.where(eq(user.id, userId));
+	// Images they sent in chats that stay: personal data, the text stays for the other side.
+	const sentImages = await tx
+		.select({ id: messageImage.id, path: messageImage.storagePath })
+		.from(messageImage)
+		.innerJoin(message, eq(messageImage.messageId, message.id))
+		.where(eq(message.senderId, userId));
+	if (sentImages.length) {
+		await tx.delete(messageImage).where(
+			inArray(
+				messageImage.id,
+				sentImages.map((i) => i.id)
+			)
+		);
+		chatPaths = [...chatPaths, ...sentImages.map((i) => i.path)];
+	}
+	await tx.delete(notification).where(eq(notification.userId, userId));
+	// Their emails in the outbox (#51) too.
+	await tx.delete(emailOutbox).where(eq(emailOutbox.userId, userId));
+	return { photoPaths, chatPaths: [...new Set(chatPaths)] };
+}
+
 // ---------------------------------------------------------------------------
 // Requests and quotes
 
@@ -364,6 +430,20 @@ async function photoPathsWhere(tx: Tx, condition: SQL | undefined) {
 	const rows = await tx
 		.select({ path: requestImage.storagePath })
 		.from(requestImage)
+		.where(condition);
+	return rows.map((r) => r.path);
+}
+
+/**
+ * Chat images (#40) of the conversations matching `condition`. Read before deleting: the rows
+ * go by cascade, the files in the private chat bucket are removed after the commit.
+ */
+async function chatImagePathsWhere(tx: Tx, condition: SQL | undefined) {
+	const rows = await tx
+		.select({ path: messageImage.storagePath })
+		.from(messageImage)
+		.innerJoin(message, eq(messageImage.messageId, message.id))
+		.innerJoin(conversation, eq(message.conversationId, conversation.id))
 		.where(condition);
 	return rows.map((r) => r.path);
 }
@@ -386,7 +466,7 @@ export async function listRequestsForAdmin(search: string, onlyTest: boolean) {
 		const pattern = `%${search.replace(/[%_\\]/g, '\\$&')}%`;
 		conditions.push(or(ilike(repairRequest.title, pattern), ilike(user.name, pattern)));
 	}
-	if (onlyTest) conditions.push(eq(repairRequest.isTest, true));
+	if (onlyTest) conditions.push(isTestRequest());
 	return db
 		.select({
 			id: repairRequest.id,
@@ -394,7 +474,7 @@ export async function listRequestsForAdmin(search: string, onlyTest: boolean) {
 			status: repairRequest.status,
 			plz: repairRequest.plz,
 			city: repairRequest.city,
-			isTest: repairRequest.isTest,
+			isTest: isTestRequest(),
 			createdAt: repairRequest.createdAt,
 			customerName: user.name,
 			quotes:
@@ -411,7 +491,7 @@ export async function listRequestsForAdmin(search: string, onlyTest: boolean) {
 
 export async function getRequestForAdmin(requestId: string) {
 	const [row] = await db
-		.select({ request: repairRequest, customerName: user.name })
+		.select({ request: repairRequest, customerName: user.name, isTest: isTestRequest() })
 		.from(repairRequest)
 		.innerJoin(user, eq(repairRequest.customerId, user.id))
 		.where(eq(repairRequest.id, requestId));
@@ -515,12 +595,15 @@ async function deleteRequestsWhere(condition: SQL, refund: boolean) {
 	}
 
 	let photoPaths: string[] = [];
+	let chatPaths: string[] = [];
 	await db.transaction(async (tx) => {
 		photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, ids));
+		chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, ids));
 		await tx.delete(order).where(inArray(order.requestId, ids));
 		await tx.delete(repairRequest).where(inArray(repairRequest.id, ids));
 	});
 	await deletePhotos(photoPaths);
+	await deleteChatImages(chatPaths);
 	return { requests: ids.length, refunds, refundErrors };
 }
 
@@ -535,10 +618,7 @@ export async function deleteRequestAsAdmin(actorId: string, requestId: string) {
 }
 
 export async function wipeRequests(actorId: string, scope: 'test' | 'all', refund: boolean) {
-	const result = await deleteRequestsWhere(
-		scope === 'test' ? eq(repairRequest.isTest, true) : sql`true`,
-		refund
-	);
+	const result = await deleteRequestsWhere(scope === 'test' ? isTestRequest() : sql`true`, refund);
 	await logAction(
 		actorId,
 		scope === 'test' ? 'Alle Testanfragen gelöscht' : 'Alle Anfragen gelöscht',
@@ -861,6 +941,7 @@ export async function deleteTestAccounts(actorId: string) {
 	const ids = testUsers.map((u) => u.id);
 	if (!ids.length) return 0;
 	let photoPaths: string[] = [];
+	let chatPaths: string[] = [];
 	await db.transaction(async (tx) => {
 		photoPaths = await photoPathsWhere(
 			tx,
@@ -871,6 +952,10 @@ export async function deleteTestAccounts(actorId: string) {
 					.from(repairRequest)
 					.where(inArray(repairRequest.customerId, ids))
 			)
+		);
+		chatPaths = await chatImagePathsWhere(
+			tx,
+			or(inArray(conversation.customerId, ids), inArray(conversation.repairerId, ids))
 		);
 		const orders = await tx
 			.select({ id: order.id, requestId: order.requestId, customerId: order.customerId })
@@ -889,6 +974,7 @@ export async function deleteTestAccounts(actorId: string) {
 		await tx.delete(user).where(inArray(user.id, ids));
 	});
 	await deletePhotos(photoPaths);
+	await deleteChatImages(chatPaths);
 	await logAction(actorId, 'Testkonten gelöscht', `${ids.length} Konten`);
 	return ids.length;
 }

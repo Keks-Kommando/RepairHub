@@ -1,9 +1,21 @@
 // Background jobs (#49), run once a day by Vercel Cron through /api/cron, or by hand by the super
 // admin (Protokoll → "Jetzt ausführen"). Every step is safe to repeat and only touches what is due,
 // so a run that is late, doubled or interrupted does no harm.
-import { and, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { order, quote, repairRequest, repairerProfile } from '#lib/server/db/schema.ts';
+import {
+	messageImage,
+	notification,
+	order,
+	quote,
+	repairRequest,
+	repairerProfile,
+	requestImage
+} from '#lib/server/db/schema.ts';
+import { deleteStorageObjects, storageBuckets, storageEnabled } from '#lib/server/storage.ts';
+import { notify } from '#lib/server/notifications.ts';
+import { pruneRateLimits } from '#lib/server/rate-limit.ts';
+import { maintainOutbox } from '#lib/server/mail.ts';
 import {
 	autoConfirmOrder,
 	cancelUnpaidOrder,
@@ -14,6 +26,12 @@ import { logAction } from '#lib/server/superadmin.ts';
 
 /** Orders handled per step and run, so one run stays well inside Vercel's time limit. */
 const BATCH = 25;
+/** The customer is reminded this many days before an order confirms itself (Technical.md 3.7). */
+export const AUTO_CONFIRM_REMINDER_DAYS = 2;
+/** Uploaded files without a DB row are removed after this long (left-over uploads). */
+export const ORPHAN_MIN_AGE_HOURS = 24;
+/** Most orphaned files deleted per run; the rest follow on the next days. */
+export const ORPHAN_MAX_DELETES = 300;
 
 export const MAINTENANCE_ACTION = 'Automatische Wartung';
 
@@ -22,7 +40,13 @@ export type MaintenanceResult = {
 	quotesExpired: number;
 	ordersCancelled: number;
 	ordersConfirmed: number;
+	remindersSent: number;
 	payoutsSent: number;
+	/** Orphaned files found (all of them) and deleted (at most ORPHAN_MAX_DELETES). */
+	orphansFound: number;
+	orphansDeleted: number;
+	/** Emails sent late from the outbox (#51). */
+	emailsSent: number;
 	errors: number;
 };
 
@@ -34,7 +58,11 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		quotesExpired: 0,
 		ordersCancelled: 0,
 		ordersConfirmed: 0,
+		remindersSent: 0,
 		payoutsSent: 0,
+		orphansFound: 0,
+		orphansDeleted: 0,
+		emailsSent: 0,
 		errors: 0
 	};
 
@@ -86,6 +114,42 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		autoConfirmOrder
 	);
 
+	// Reminder before auto-confirm (#41): due within 2 days and not reminded yet. The daily run
+	// can't hit "exactly 2 days before", so every order gets it once somewhere in that window.
+	const remindBefore = new Date(now.getTime() + AUTO_CONFIRM_REMINDER_DAYS * 24 * 60 * 60 * 1000);
+	const dueSoon = await db
+		.select({
+			id: order.id,
+			customerId: order.customerId,
+			autoConfirmAt: order.autoConfirmAt,
+			title: repairRequest.title
+		})
+		.from(order)
+		.innerJoin(repairRequest, eq(repairRequest.id, order.requestId))
+		.where(
+			and(
+				eq(order.status, 'repaired'),
+				gt(order.autoConfirmAt, now),
+				lte(order.autoConfirmAt, remindBefore),
+				sql`not exists (select 1 from ${notification} n
+					where n.user_id = ${order.customerId} and n.group_key = 'reminder:' || ${order.id})`
+			)
+		)
+		.limit(BATCH);
+	result.remindersSent = await each(
+		dueSoon.map(({ id }) => ({ id })),
+		async (id) => {
+			const o = dueSoon.find((d) => d.id === id)!;
+			await notify(db, o.customerId, {
+				type: 'auto_confirm_reminder',
+				orderId: o.id,
+				requestTitle: o.title,
+				autoConfirmAt: o.autoConfirmAt!
+			});
+			return true;
+		}
+	);
+
 	// Payouts that failed earlier (Stripe error) and are not waiting for onboarding anymore.
 	result.payoutsSent = await each(
 		await db
@@ -105,6 +169,31 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		releasePayout
 	);
 
+	try {
+		await pruneRateLimits();
+	} catch (e) {
+		result.errors++;
+		console.error('Pruning rate limits failed', e);
+	}
+
+	try {
+		const orphans = await findOrphanFiles(ORPHAN_MAX_DELETES);
+		result.orphansFound = orphans.total;
+		for (const { bucket, paths } of orphans.batches) {
+			result.orphansDeleted += await deleteStorageObjects(bucket, paths);
+		}
+	} catch (e) {
+		result.errors++;
+		console.error('Orphan cleanup failed', e);
+	}
+
+	try {
+		result.emailsSent = (await maintainOutbox()).sent;
+	} catch (e) {
+		result.errors++;
+		console.error('Email outbox failed', e);
+	}
+
 	// The daily run only shows up in the Protokoll when it changed something; a manual one always.
 	const changed = Object.values(result).some((n) => n > 0);
 	if (changed || actorId) {
@@ -122,12 +211,81 @@ export function describeMaintenance(r: MaintenanceResult): string {
 		[r.quotesExpired, 'Angebot abgelaufen', 'Angebote abgelaufen'],
 		[r.ordersCancelled, 'unbezahlter Auftrag storniert', 'unbezahlte Aufträge storniert'],
 		[r.ordersConfirmed, 'Auftrag automatisch bestätigt', 'Aufträge automatisch bestätigt'],
+		[r.remindersSent, 'Erinnerung zur Bestätigung', 'Erinnerungen zur Bestätigung'],
 		[r.payoutsSent, 'Auszahlung nachgeholt', 'Auszahlungen nachgeholt'],
+		[r.orphansDeleted, 'verwaiste Datei gelöscht', 'verwaiste Dateien gelöscht'],
+		[r.emailsSent, 'E-Mail nachgesendet', 'E-Mails nachgesendet'],
 		[r.errors, 'Fehler (siehe Server-Logs)', 'Fehler (siehe Server-Logs)']
 	] as const;
-	const text = parts
-		.filter(([n]) => n > 0)
-		.map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
-		.join(' · ');
-	return text || 'Nichts zu tun.';
+	const text = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+	if (r.orphansFound > ORPHAN_MAX_DELETES) {
+		text.push(
+			`${r.orphansFound - ORPHAN_MAX_DELETES} weitere verwaiste Dateien beim nächsten Lauf`
+		);
+	}
+	return text.join(' · ') || 'Nichts zu tun.';
+}
+
+// ---------------------------------------------------------------------------
+// Orphaned uploads
+
+type OrphanBatch = { bucket: string; paths: string[] };
+
+/**
+ * Files in our buckets that are older than 24 hours and have no DB row: photos uploaded for a
+ * request form that was never sent, chat images removed before sending. Found in Supabase's own
+ * `storage.objects` table, so files and rows are compared in ONE database. A database without it
+ * (local Docker, where the files live in the shared Supabase project) finds nothing, so a local
+ * run can never delete files that belong to another database's rows.
+ */
+export async function findOrphanFiles(limit: number) {
+	const empty = { total: 0, byBucket: {} as Record<string, number>, batches: [] as OrphanBatch[] };
+	if (!storageEnabled) return empty;
+	const [{ hasStorage }] = await db.execute<{ hasStorage: boolean }>(
+		sql`select to_regclass('storage.objects') is not null as "hasStorage"`
+	);
+	if (!hasStorage) return empty;
+
+	const age = sql`now() - make_interval(hours => ${ORPHAN_MIN_AGE_HOURS})`;
+	const kinds = [
+		{
+			bucket: storageBuckets.photos,
+			unused: sql`not exists (select 1 from ${requestImage} where ${requestImage.storagePath} = o.name)`
+		},
+		{
+			bucket: storageBuckets.chat,
+			unused: sql`not exists (select 1 from ${messageImage} where ${messageImage.storagePath} = o.name)`
+		}
+	];
+
+	const result = { ...empty, byBucket: {} as Record<string, number> };
+	let left = limit;
+	for (const { bucket, unused } of kinds) {
+		const where = sql`o.bucket_id = ${bucket} and o.created_at < ${age} and ${unused}`;
+		const [{ n }] = await db.execute<{ n: number }>(
+			sql`select count(*)::int as n from storage.objects o where ${where}`
+		);
+		result.byBucket[bucket] = n;
+		result.total += n;
+		if (left > 0 && n > 0) {
+			const rows = await db.execute<{ name: string }>(
+				sql`select o.name from storage.objects o where ${where} order by o.created_at limit ${left}`
+			);
+			result.batches.push({ bucket, paths: rows.map((r) => r.name) });
+			left -= rows.length;
+		}
+	}
+	return result;
+}
+
+/** Probelauf for the super admin: only counts, deletes nothing. */
+export async function describeOrphans(): Promise<string> {
+	const found = await findOrphanFiles(ORPHAN_MAX_DELETES);
+	const perBucket = Object.entries(found.byBucket)
+		.map(([bucket, n]) => `${n} in „${bucket}“`)
+		.join(', ');
+	if (!perBucket) {
+		return 'Probelauf: Diese Datenbank hat keine Storage-Tabellen (z. B. lokal), es wird nichts geprüft.';
+	}
+	return `Probelauf: ${found.total} verwaiste Dateien älter als ${ORPHAN_MIN_AGE_HOURS} h (${perBucket}). Der nächste Lauf würde ${Math.min(found.total, ORPHAN_MAX_DELETES)} davon löschen. Nichts gelöscht.`;
 }
