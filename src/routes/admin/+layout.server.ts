@@ -4,6 +4,7 @@ import { isSuperAdmin } from '#lib/server/superadmin.ts';
 import { countOpenReports } from '#lib/server/reports.ts';
 import { countOpenDisputes } from '#lib/server/disputes.ts';
 import { mailConfigured } from '#lib/server/mail.ts';
+import { google } from '#lib/server/app-origin.ts';
 
 export const load: LayoutServerLoad = async (event) => {
 	requireAdmin(event);
@@ -15,7 +16,11 @@ export const load: LayoutServerLoad = async (event) => {
 		isSuperAdmin: superAdmin,
 		openReports,
 		openDisputes,
-		// #51: the super admin sees a warning while emails can't be sent.
-		mailWarning: superAdmin && !mailConfigured
+		// #51, #12: the super admin sees what still needs a key (Admin → Einrichtung).
+		setupMissing: superAdmin
+			? [!mailConfigured && 'E-Mail-Versand', !google.enabled && 'Google-Anmeldung'].filter(
+					(x): x is string => Boolean(x)
+				)
+			: []
 	};
 };

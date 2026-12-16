@@ -1,6 +1,6 @@
 <script lang="ts">
 	// What the super admin has to do so emails (#51), password reset (#11) and email confirmation
-	// (#10) work. Shown on Admin → E-Mails while something is missing.
+	// (#10) work. Shown on Admin → Einrichtung while something is missing.
 	let { missing, origin }: { missing: string[]; origin: string } = $props();
 </script>
 

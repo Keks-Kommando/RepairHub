@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '#lib/server/db/index.ts';
 import {
+	account,
 	conversation,
 	dispute,
 	disputeStatement,
@@ -397,4 +398,28 @@ export async function deleteOwnAccount(userId: string) {
 	// TODO(#51): confirmation email ("Dein Konto wurde gelöscht"). The address is gone from the
 	// database by now, so the caller passes it in before deleting once emails exist.
 	return { cancelledUnpaid: unpaid.length, stripeNote };
+}
+
+/** #12: how the user can log in: with a password and/or with Google. */
+export async function getLoginMethods(userId: string) {
+	const rows = await db
+		.select({ providerId: account.providerId })
+		.from(account)
+		.where(eq(account.userId, userId));
+	return {
+		hasPassword: rows.some((r) => r.providerId === 'credential'),
+		googleLinked: rows.some((r) => r.providerId === 'google')
+	};
+}
+
+/** #12: removes the Google link. Refused without a password, or the account would be locked. */
+export async function unlinkGoogle(userId: string) {
+	const { hasPassword, googleLinked } = await getLoginMethods(userId);
+	if (!googleLinked) throw new DomainError('Google ist nicht verbunden.');
+	if (!hasPassword) {
+		throw new DomainError(
+			'Lege zuerst ein Passwort fest, sonst kommst du nicht mehr in dein Konto.'
+		);
+	}
+	await db.delete(account).where(and(eq(account.userId, userId), eq(account.providerId, 'google')));
 }

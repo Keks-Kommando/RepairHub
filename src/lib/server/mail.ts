@@ -1,10 +1,11 @@
 // Sending emails through Resend (#51), with the outbox as record and fallback. Without
 // RESEND_API_KEY or MAIL_FROM nothing is sent: the email is stored as `skipped` and a line
 // without personal data is logged. The super admin sees the outbox and the setup steps under
-// Admin → E-Mails.
+// Admin → Einrichtung.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { and, count, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
-import { MAIL_FROM, ORIGIN, RESEND_API_KEY, RESEND_API_URL } from '$app/env/private';
+import { MAIL_FROM, RESEND_API_KEY, RESEND_API_URL } from '$app/env/private';
+import { appOrigin } from '#lib/server/app-origin.ts';
 import { db } from '#lib/server/db/index.ts';
 import { emailOutbox } from '#lib/server/db/schema.ts';
 import { isUndeliverableAddress, UNSUBSCRIBE_PATH, type RenderedEmail } from '#lib/email.ts';
@@ -21,7 +22,8 @@ export function missingMailSettings(): string[] {
 }
 
 export const mailSender = MAIL_FROM ?? null;
-export const mailOrigin = ORIGIN;
+/** Links in emails point here (on a preview: the preview, not production). */
+export const mailOrigin = appOrigin ?? 'http://localhost:5173';
 
 // ---------------------------------------------------------------------------
 // Transport
@@ -51,7 +53,7 @@ const resendTransport: MailTransport = async (mail) => {
 			html: mail.html,
 			text: mail.text,
 			...(mail.unsubscribe
-				? { headers: { 'List-Unsubscribe': `<${new URL(UNSUBSCRIBE_PATH, ORIGIN).href}>` } }
+				? { headers: { 'List-Unsubscribe': `<${new URL(UNSUBSCRIBE_PATH, mailOrigin).href}>` } }
 				: {})
 		})
 	});

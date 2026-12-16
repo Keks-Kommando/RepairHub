@@ -13,6 +13,20 @@ import { deleteOwnAccount, openOrdersOf } from '#lib/server/account.ts';
 import { DomainError } from '#lib/server/errors.ts';
 import { onAccountDeleted } from '#lib/server/mail-hooks.ts';
 import { isSuperAdmin } from '#lib/server/superadmin.ts';
+import { google } from '#lib/server/app-origin.ts';
+import { googleErrorMessage } from '#lib/auth-config.ts';
+import { getLoginMethods, unlinkGoogle } from '#lib/server/account.ts';
+import { z } from 'zod';
+
+const setPasswordSchema = z
+	.object({
+		newPassword: z.string().min(8, 'Das Passwort muss mindestens 8 Zeichen haben').max(128),
+		confirmPassword: z.string()
+	})
+	.refine((p) => p.newPassword === p.confirmPassword, {
+		message: 'Die Passwörter stimmen nicht überein',
+		path: ['confirmPassword']
+	});
 
 export const load: PageServerLoad = async (event) => {
 	const user = event.locals.user;
@@ -24,7 +38,15 @@ export const load: PageServerLoad = async (event) => {
 		notificationPrefs: profile.notificationPrefs,
 		// #16: orders that block deleting the account.
 		openOrders: await openOrdersOf(user.id),
-		canDelete: !isSuperAdmin(event.locals)
+		canDelete: !isSuperAdmin(event.locals),
+		// #12
+		...(await getLoginMethods(user.id)),
+		googleEnabled: google.enabled,
+		googleNote: event.url.searchParams.has('google')
+			? { ok: true, text: 'Google ist jetzt verbunden.' }
+			: event.url.searchParams.get('error')
+				? { ok: false, text: googleErrorMessage(event.url.searchParams.get('error'))! }
+				: null
 	};
 };
 
@@ -36,6 +58,48 @@ function authErrorMessage(e: unknown): string {
 }
 
 export const actions: Actions = {
+	/** #12: Google-only accounts get a password (needed to unlink Google, change email, delete). */
+	setPassword: async (event) => {
+		const user = event.locals.user;
+		if (!user) return redirect(302, loginUrl(event.url));
+		const parsed = setPasswordSchema.safeParse(Object.fromEntries(await event.request.formData()));
+		if (!parsed.success) {
+			return fail(400, { form: 'setPassword', errors: fieldErrors(parsed.error) });
+		}
+		try {
+			await limitUser(event, 'password');
+			await auth.api.setPassword({
+				body: { newPassword: parsed.data.newPassword },
+				headers: event.request.headers
+			});
+		} catch (e) {
+			if (e instanceof RateLimitError) {
+				return fail(429, { form: 'setPassword', errors: { newPassword: e.message } });
+			}
+			if (e instanceof APIError) {
+				return fail(400, {
+					form: 'setPassword',
+					errors: { newPassword: 'Für dieses Konto gibt es schon ein Passwort.' }
+				});
+			}
+			throw e;
+		}
+		return { form: 'setPassword', saved: 'setPassword' };
+	},
+
+	/** #12: only with a password, so the account stays reachable. */
+	unlinkGoogle: async (event) => {
+		const user = event.locals.user;
+		if (!user) return redirect(302, loginUrl(event.url));
+		try {
+			await unlinkGoogle(user.id);
+		} catch (e) {
+			if (e instanceof DomainError) return fail(409, { form: 'google', message: e.message });
+			throw e;
+		}
+		return { form: 'google', saved: 'google' };
+	},
+
 	/** #16: delete the own account (anonymised), after password and typing LÖSCHEN. */
 	deleteAccount: async (event) => {
 		const user = event.locals.user;

@@ -1,4 +1,4 @@
-import { ORIGIN, BETTER_AUTH_SECRET } from '$app/env/private';
+import { BETTER_AUTH_SECRET } from '$app/env/private';
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
@@ -9,6 +9,7 @@ import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/auth.schema.ts';
 import { impersonation } from '#lib/server/impersonation.ts';
 import { StatusDomainError } from '#lib/server/errors.ts';
+import { appOrigin, googleCredentials, trustedOrigins } from '#lib/server/app-origin.ts';
 import { passwordResetEmail, verifyEmailEmail } from '#lib/server/account-emails.ts';
 import { mailConfigured, sendMailNow } from '#lib/server/mail.ts';
 
@@ -38,7 +39,9 @@ export function requireVerifiedEmail(u: Parameters<typeof needsEmailVerification
 }
 
 export const auth = betterAuth({
-	baseURL: ORIGIN,
+	// On a Vercel preview its branch URL, so the OAuth callback (#12) answers there too.
+	baseURL: appOrigin,
+	trustedOrigins,
 	secret: BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: 'pg' }),
 	emailAndPassword: {
@@ -95,6 +98,21 @@ export const auth = betterAuth({
 				sensitive: true,
 				email: verifyEmailEmail(u.name, token)
 			});
+		}
+	},
+	// #12: "Mit Google anmelden", only when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set.
+	socialProviders: googleCredentials
+		? { google: { ...googleCredentials, prompt: 'select_account' } }
+		: {},
+	account: {
+		accountLinking: {
+			enabled: true,
+			// Signing in with Google links to an existing account with the same address only when
+			// Google says the address is verified AND the local account's email is verified (Better
+			// Auth's default). Otherwise someone who registered a stranger's address with a
+			// password would get into the account the moment its owner uses Google. Unverified
+			// accounts link from the settings instead, after logging in with the password.
+			requireLocalEmailVerified: true
 		}
 	},
 	databaseHooks: {

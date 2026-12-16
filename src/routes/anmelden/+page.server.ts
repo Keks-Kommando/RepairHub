@@ -4,10 +4,15 @@ import type { Actions, PageServerLoad } from './$types';
 import { auth } from '#lib/server/auth.ts';
 import { check, hit, loginKey, RateLimitError } from '#lib/server/rate-limit.ts';
 import { safeRedirectTarget } from '#lib/server/redirect.ts';
+import { google } from '#lib/server/app-origin.ts';
+import { googleErrorMessage } from '#lib/auth-config.ts';
 
 export const load: PageServerLoad = (event) => {
 	if (event.locals.user) return redirect(302, safeRedirectTarget(event.url));
-	return {};
+	return {
+		googleEnabled: google.enabled,
+		googleError: googleErrorMessage(event.url.searchParams.get('error'))
+	};
 };
 
 export const actions: Actions = {

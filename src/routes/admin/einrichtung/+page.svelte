@@ -3,6 +3,7 @@
 	import Warning from 'phosphor-svelte/lib/Warning';
 	import CheckCircle from 'phosphor-svelte/lib/CheckCircle';
 	import MailSetupSteps from '#lib/components/MailSetupSteps.svelte';
+	import GoogleSetupSteps from '#lib/components/GoogleSetupSteps.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -31,10 +32,15 @@
 		});
 </script>
 
-<svelte:head><title>E-Mails – Admin – RepairHub</title></svelte:head>
+<svelte:head><title>Einrichtung – Admin – RepairHub</title></svelte:head>
 
 <div class="space-y-6">
-	<h1 class="text-2xl font-semibold tracking-tight">E-Mails</h1>
+	<h1 class="text-2xl font-semibold tracking-tight">Einrichtung</h1>
+	<p class="text-sm text-neutral-400">
+		Dienste, die einen Schlüssel brauchen. Ohne sie läuft RepairHub weiter, nur ohne diese Funktion.
+	</p>
+
+	<h2 class="pt-2 text-lg font-semibold">E-Mail-Versand</h2>
 
 	{#if data.configured}
 		<section class="flex flex-wrap items-center gap-4 rounded-xl bg-surface p-6">
@@ -84,6 +90,36 @@
 		<p class="rounded-md bg-emerald-400/10 p-3 text-sm text-emerald-300">{form.done}</p>
 	{:else if form && 'message' in form}
 		<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-300">{form.message}</p>
+	{/if}
+
+	<h2 class="pt-2 text-lg font-semibold">Google-Anmeldung</h2>
+	{#if data.google.enabled}
+		<section class="space-y-3 rounded-xl bg-surface p-6 text-sm">
+			<div class="flex items-center gap-4">
+				<CheckCircle size={28} weight="duotone" class="text-emerald-400" />
+				<p class="font-semibold">Google-Anmeldung ist eingerichtet</p>
+			</div>
+			<p class="text-neutral-400">In der Google Cloud Console eingetragene Weiterleitungs-URIs:</p>
+			<ul class="ml-6 list-disc text-neutral-300">
+				{#each data.google.redirectUris as uri (uri)}
+					<li><code class="break-all select-all">{uri}</code></li>
+				{/each}
+			</ul>
+		</section>
+	{:else}
+		<section class="space-y-4 rounded-xl bg-surface p-6 ring-1 ring-amber-400/40">
+			<div class="flex items-start gap-3">
+				<Warning size={24} weight="duotone" class="shrink-0 text-amber-300" />
+				<div>
+					<h3 class="font-semibold">Google-Anmeldung ist nicht eingerichtet</h3>
+					<p class="text-sm text-neutral-300">
+						Es fehlt: <code>{data.google.missing.join(', ')}</code>. Bis dahin ist der Button „Mit
+						Google anmelden“ ausgeblendet; Anmelden mit E-Mail und Passwort geht wie immer.
+					</p>
+				</div>
+			</div>
+			<GoogleSetupSteps missing={data.google.missing} redirectUris={data.google.redirectUris} />
+		</section>
 	{/if}
 
 	<section class="rounded-xl bg-surface p-6">

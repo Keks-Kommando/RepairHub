@@ -661,7 +661,7 @@ export const disputeStatement = pgTable(
 );
 
 // Email outbox (#51). Every email gets a row: sent, skipped (email not set up, test address,
-// preference off is not stored) or failed. The super admin sees it under Admin → E-Mails.
+// preference off is not stored) or failed. The super admin sees it under Admin → Einrichtung.
 // Rows are written in the transaction of the action, so a rolled-back action never sends;
 // they are sent after the request (hooks.server.ts) and, as a fallback, by the daily cron.
 // Old rows are deleted after 30 days.
