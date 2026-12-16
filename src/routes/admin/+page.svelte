@@ -158,7 +158,25 @@
 
 <section class="mt-8">
 	<h2 class="mb-3 text-lg font-semibold">Pro Woche</h2>
-	<div class="overflow-x-auto rounded-xl bg-surface">
+	<!-- Phones: one card per week instead of a table that scrolls sideways (#59). -->
+	<ul class="space-y-2 sm:hidden">
+		{#each s.weekly as week (week.weekStart.getTime())}
+			<li class="rounded-xl bg-surface p-4 text-sm">
+				<div class="mb-2 font-semibold">Woche ab {weekLabel(week.weekStart)}</div>
+				<dl class="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
+					<dt class="text-neutral-400">Neue Nutzer</dt>
+					<dd class="text-right">{week.users}</dd>
+					<dt class="text-neutral-400">Neue Anfragen</dt>
+					<dd class="text-right">{week.requests}</dd>
+					<dt class="text-neutral-400">Neue Aufträge</dt>
+					<dd class="text-right">{week.orders}</dd>
+					<dt class="text-neutral-400">GMV</dt>
+					<dd class="text-right">{formatCents(week.gmvCents)}</dd>
+				</dl>
+			</li>
+		{/each}
+	</ul>
+	<div class="hidden overflow-x-auto rounded-xl bg-surface sm:block">
 		<table class="w-full text-sm">
 			<thead class="bg-canvas text-left text-neutral-400">
 				<tr>
