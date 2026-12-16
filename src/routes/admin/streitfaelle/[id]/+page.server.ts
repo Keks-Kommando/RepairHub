@@ -4,7 +4,12 @@ import type { Actions, PageServerLoad } from './$types';
 import { decisionSchema, statementSchema } from '#lib/disputes.ts';
 import { fieldErrors } from '#lib/schemas/form.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { addStatement, getDisputeForAdmin, resolveDispute } from '#lib/server/disputes.ts';
+import {
+	addStatement,
+	decideDispute,
+	executeDispute,
+	getDisputeForAdmin
+} from '#lib/server/disputes.ts';
 import { failOnDomainError } from '#lib/server/errors.ts';
 
 export const load: PageServerLoad = async (event) => {
@@ -29,6 +34,18 @@ export const actions: Actions = {
 		return { done: 'Stellungnahme gespeichert. Beide Seiten wurden benachrichtigt.' };
 	},
 
+	/** Carries out a stored decision again after a Stripe error, with the same amounts. */
+	retry: async (event) => {
+		requireAdmin(event);
+		try {
+			const result = await executeDispute(event.params.id);
+			const held = result.payoutHeld ? ' Die Auszahlung wartet auf das Auszahlungskonto.' : '';
+			return { done: `Ausgeführt.${held}` };
+		} catch (e) {
+			return failOnDomainError(e);
+		}
+	},
+
 	decide: async (event) => {
 		const admin = requireAdmin(event);
 		const form = await event.request.formData();
@@ -42,7 +59,7 @@ export const actions: Actions = {
 			return fail(400, { decisionValues: raw, decisionErrors: fieldErrors(parsed.error) });
 		}
 		try {
-			const result = await resolveDispute(admin.id, event.params.id, parsed.data);
+			const result = await decideDispute(admin.id, event.params.id, parsed.data);
 			const held = result.payoutHeld ? ' Die Auszahlung wartet auf das Auszahlungskonto.' : '';
 			const stripe = result.viaStripe ? '' : ' (ohne Stripe-Zahlung, nur verbucht)';
 			return { done: `Entschieden.${held}${stripe}` };

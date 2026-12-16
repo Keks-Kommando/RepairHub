@@ -160,7 +160,50 @@
 			</p>
 		</section>
 
-		{#if d.dispute.status === 'resolved'}
+		{#if d.dispute.status === 'open' && d.dispute.decision}
+			<section class="space-y-3 rounded-xl bg-surface p-6 text-sm ring-1 ring-amber-400/40">
+				<h2 class="text-lg font-semibold">Entscheidung gespeichert, noch nicht ausgeführt</h2>
+				<p class="font-medium">{d.decisionLabel}</p>
+				<dl class="space-y-1">
+					<div class="flex justify-between">
+						<dt>Erstattung</dt>
+						<dd>
+							{formatCents(d.dispute.refundCents ?? 0)}
+							{d.dispute.stripeRefundId ? '✓' : ''}
+						</dd>
+					</div>
+					<div class="flex justify-between">
+						<dt>Auszahlung</dt>
+						<dd>
+							{formatCents(d.dispute.payoutCents ?? 0)}
+							{d.dispute.stripeTransferId ? '✓' : ''}
+						</dd>
+					</div>
+				</dl>
+				{#if d.dispute.executionError}
+					<p class="rounded-md bg-red-400/10 p-3 text-red-300">{d.dispute.executionError}</p>
+				{/if}
+				<form
+					method="post"
+					action="?/retry"
+					use:enhance={() =>
+						async ({ update }) => {
+							await update();
+							await invalidateAll();
+						}}
+				>
+					<button
+						class="w-full rounded-md bg-amber-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-amber-300"
+					>
+						Erneut ausführen
+					</button>
+				</form>
+				<p class="text-xs text-neutral-400">
+					Mit genau diesen Beträgen; was schon erledigt ist (✓), wird nicht wiederholt. Beträge
+					lassen sich nicht mehr ändern.
+				</p>
+			</section>
+		{:else if d.dispute.status === 'resolved'}
 			<section class="rounded-xl bg-surface p-6 text-sm">
 				<h2 class="mb-2 text-lg font-semibold">Entscheidung</h2>
 				<p class="font-medium">{d.decisionLabel}</p>

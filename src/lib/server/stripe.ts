@@ -23,6 +23,13 @@ export function stripe(): Stripe {
 	return client;
 }
 
+/** A failed Stripe call. Shown to users as a generic text; `stripeMessage` is for admins. */
+export class StripeCallError extends DomainError {
+	constructor(readonly stripeMessage: string) {
+		super('Die Verbindung zu Stripe hat nicht geklappt. Bitte versuche es später noch einmal.');
+	}
+}
+
 /**
  * Runs a Stripe call and turns Stripe failures (wrong key, Stripe unreachable, …) into a message
  * for the user instead of an error page. The details go to the server log.
@@ -34,9 +41,7 @@ export async function callStripe<T>(fn: (client: Stripe) => Promise<T>): Promise
 	} catch (e) {
 		if (e instanceof Stripe.errors.StripeError) {
 			console.error('Stripe error:', e.type, e.message);
-			throw new DomainError(
-				'Die Verbindung zu Stripe hat nicht geklappt. Bitte versuche es später noch einmal.'
-			);
+			throw new StripeCallError(e.message);
 		}
 		throw e;
 	}

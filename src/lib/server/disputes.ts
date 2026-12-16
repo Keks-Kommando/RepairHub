@@ -2,7 +2,7 @@
 // stops the auto-confirm (the cron only confirms `repaired`) and the payout (only `completed`
 // orders are paid out). Both sides and admins add statements; an admin decides, and the
 // decision is carried out with the existing Stripe refund and transfer code.
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
 	DISPUTABLE_STATUSES,
@@ -28,8 +28,13 @@ import {
 } from '#lib/server/db/schema.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { notifySafely } from '#lib/server/notifications.ts';
-import { refundPayment, transferPayout } from '#lib/server/payments.ts';
-import { stripeEnabled } from '#lib/server/stripe.ts';
+import {
+	findDisputeRefund,
+	findOrderTransfer,
+	refundPayment,
+	transferPayout
+} from '#lib/server/payments.ts';
+import { StripeCallError, stripeEnabled } from '#lib/server/stripe.ts';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Role = 'customer' | 'repairer' | 'admin';
@@ -160,19 +165,24 @@ export async function addStatement(
 }
 
 /**
- * Carries out an admin's decision: refund and/or transfer through Stripe (sandbox), then the
- * order goes to `refunded` or `completed`. A repairer without an active payout account gets
- * the transfer later (releasePayout uses the decided amount).
+ * Step 1 of an admin's decision: it is stored with its amounts and can't be changed after
+ * that. Step 2 (executeDispute) carries it out; if Stripe fails there, the admin retries
+ * step 2 only, with exactly the stored amounts.
  */
-export async function resolveDispute(
+export async function decideDispute(
 	adminId: string,
 	disputeId: string,
 	input: { decision: DisputeDecision; refundCents: number | null; note: string }
 ) {
-	return db.transaction(async (tx) => {
+	await db.transaction(async (tx) => {
 		const [d] = await tx.select().from(dispute).where(eq(dispute.id, disputeId)).for('update');
 		if (!d) throw new DomainError('Streitfall nicht gefunden.');
 		if (d.status !== 'open') throw new DomainError('Der Streitfall ist schon entschieden.');
+		if (d.decision) {
+			throw new DomainError(
+				'Die Entscheidung steht schon fest. Falls die Ausführung fehlgeschlagen ist: „Erneut ausführen“.'
+			);
+		}
 		const [current] = await tx.select().from(order).where(eq(order.id, d.orderId)).for('update');
 		if (current?.status !== 'disputed')
 			throw new DomainError('Der Auftrag ist nicht im Streitfall.');
@@ -184,91 +194,159 @@ export async function resolveDispute(
 			if (e instanceof RangeError) throw new DomainError(e.message);
 			throw e;
 		}
-
-		let refundId: string | null = null;
-		let transferId: string | null = null;
-		let payoutHeld = false;
-		const pi = current.stripePaymentIntentId;
-		if (pi && stripeEnabled) {
-			if (settlement.refundCents > 0) {
-				refundId = await refundPayment(
-					pi,
-					settlement.status === 'refunded' ? undefined : settlement.refundCents
-				);
-			}
-			if (settlement.payoutCents > 0) {
-				const profile = await tx.query.repairerProfile.findFirst({
-					where: eq(repairerProfile.userId, current.repairerId)
-				});
-				if (profile?.stripeStatus === 'active' && profile.stripeAccountId) {
-					transferId = await transferPayout({
-						orderId: current.id,
-						paymentIntentId: pi,
-						amountCents: settlement.payoutCents,
-						destination: profile.stripeAccountId
-					});
-				} else {
-					payoutHeld = true;
-				}
-			}
-		}
-
-		const now = new Date();
 		await tx
 			.update(dispute)
 			.set({
-				status: 'resolved',
 				decision: input.decision,
 				refundCents: settlement.refundCents,
 				payoutCents: settlement.payoutCents,
 				commissionCents: settlement.commissionCents,
 				decisionNote: input.note,
 				decidedBy: adminId,
-				decidedAt: now
+				decidedAt: new Date()
 			})
 			.where(eq(dispute.id, disputeId));
+	});
+	return executeDispute(disputeId);
+}
+
+/** How long one run may hold the dispute before another may take over (crashed run). */
+const EXECUTION_LEASE_MS = 2 * 60 * 1000;
+
+/**
+ * Step 2: refund and/or transfer through Stripe (sandbox), then the order goes to `refunded` or
+ * `completed`. Each Stripe id is saved right away, so a retry skips what already happened. The
+ * refund key is per dispute, never per amount. A repairer without an active payout account
+ * gets the transfer later (releasePayout uses the decided amount).
+ */
+export async function executeDispute(disputeId: string) {
+	const now = new Date();
+	const [d] = await db
+		.update(dispute)
+		.set({ executionStartedAt: now, executionError: null })
+		.where(
+			and(
+				eq(dispute.id, disputeId),
+				eq(dispute.status, 'open'),
+				isNotNull(dispute.decision),
+				or(
+					isNull(dispute.executionStartedAt),
+					lt(dispute.executionStartedAt, new Date(now.getTime() - EXECUTION_LEASE_MS))
+				)
+			)
+		)
+		.returning();
+	if (!d) {
+		throw new DomainError('Die Entscheidung wird gerade ausgeführt oder ist schon erledigt.');
+	}
+	const [current] = await db.select().from(order).where(eq(order.id, d.orderId));
+	const decision = d.decision!;
+	const refundCents = d.refundCents ?? 0;
+	const payoutCents = d.payoutCents ?? 0;
+	const finalStatus = decision === 'full_refund' ? ('refunded' as const) : ('completed' as const);
+
+	let refundId = d.stripeRefundId;
+	let transferId = d.stripeTransferId;
+	let payoutHeld = false;
+	const pi = current.stripePaymentIntentId;
+	const viaStripe = Boolean(pi && stripeEnabled);
+	try {
+		if (pi && stripeEnabled) {
+			if (refundCents > 0 && !refundId) {
+				// A refund that reached Stripe but not our database counts as done.
+				refundId =
+					(await findDisputeRefund(pi, d.id))?.id ??
+					(await refundPayment(
+						pi,
+						finalStatus === 'refunded' ? undefined : refundCents,
+						// Per dispute plus attempt: a failed call is replayed by Stripe for 24 h.
+						`dispute-refund-${d.id}-${now.getTime()}`,
+						{ dispute_id: d.id }
+					));
+				await db.update(dispute).set({ stripeRefundId: refundId }).where(eq(dispute.id, d.id));
+			}
+			if (payoutCents > 0 && !transferId) {
+				const profile = await db.query.repairerProfile.findFirst({
+					where: eq(repairerProfile.userId, current.repairerId)
+				});
+				if (profile?.stripeStatus === 'active' && profile.stripeAccountId) {
+					transferId =
+						(await findOrderTransfer(current.id))?.id ??
+						(await transferPayout({
+							orderId: current.id,
+							paymentIntentId: pi,
+							amountCents: payoutCents,
+							destination: profile.stripeAccountId,
+							idempotencyKey: `dispute-transfer-${d.id}-${now.getTime()}`
+						}));
+					await db
+						.update(dispute)
+						.set({ stripeTransferId: transferId })
+						.where(eq(dispute.id, d.id));
+				} else {
+					payoutHeld = true;
+				}
+			}
+		}
+	} catch (e) {
+		const reason =
+			e instanceof StripeCallError ? e.stripeMessage : e instanceof Error ? e.message : String(e);
+		await db
+			.update(dispute)
+			.set({ executionError: reason.slice(0, 500), executionStartedAt: null })
+			.where(eq(dispute.id, d.id));
+		console.error('Dispute execution failed', d.id, e);
+		throw new DomainError(
+			`Stripe hat einen Fehler gemeldet: ${reason.slice(0, 200)}. Die Entscheidung ist gespeichert; „Erneut ausführen“ macht mit denselben Beträgen weiter.`
+		);
+	}
+
+	await db.transaction(async (tx) => {
+		await tx
+			.update(dispute)
+			.set({ status: 'resolved', executedAt: new Date(), executionError: null })
+			.where(eq(dispute.id, d.id));
 		await tx
 			.update(order)
 			.set({
-				status: settlement.status,
-				completedAt: settlement.status === 'completed' ? now : current.completedAt,
+				status: finalStatus,
+				completedAt: finalStatus === 'completed' ? new Date() : current.completedAt,
 				...(refundId ? { stripeRefundId: refundId } : {}),
 				...(transferId ? { stripeTransferId: transferId } : {})
 			})
 			.where(eq(order.id, current.id));
 		const money = [
-			settlement.refundCents ? `${formatCents(settlement.refundCents)} erstattet` : null,
-			settlement.payoutCents
-				? `${formatCents(settlement.payoutCents)} ${payoutHeld ? 'zur Auszahlung vorgemerkt' : 'an den Reparateur'}`
+			refundCents ? `${formatCents(refundCents)} erstattet` : null,
+			payoutCents
+				? `${formatCents(payoutCents)} ${payoutHeld ? 'zur Auszahlung vorgemerkt' : 'an den Reparateur'}`
 				: null
 		]
 			.filter(Boolean)
 			.join(', ');
 		await tx.insert(orderEvent).values({
 			orderId: current.id,
-			actorId: adminId,
+			actorId: d.decidedBy,
 			fromStatus: 'disputed',
-			toStatus: settlement.status,
-			note: `Entscheidung: ${disputeDecisionLabels[input.decision]}${money ? ` (${money})` : ''}. ${input.note}`
+			toStatus: finalStatus,
+			note: `Entscheidung: ${disputeDecisionLabels[decision]}${money ? ` (${money})` : ''}. ${d.decisionNote ?? ''}`
 		});
-
 		const requestTitle = await titleOf(tx, current.requestId);
 		await notifySafely(tx, current.customerId, {
 			type: 'dispute_resolved',
 			orderId: current.id,
 			requestTitle,
 			role: 'customer',
-			amountCents: settlement.refundCents
+			amountCents: refundCents
 		});
 		await notifySafely(tx, current.repairerId, {
 			type: 'dispute_resolved',
 			orderId: current.id,
 			requestTitle,
 			role: 'repairer',
-			amountCents: settlement.payoutCents
+			amountCents: payoutCents
 		});
-		return { settlement, payoutHeld, viaStripe: Boolean(pi && stripeEnabled) };
 	});
+	return { payoutHeld, viaStripe };
 }
 
 const author = alias(user, 'author');

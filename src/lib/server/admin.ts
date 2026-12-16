@@ -4,6 +4,7 @@ import { db } from '#lib/server/db/index.ts';
 import {
 	category,
 	conversation,
+	dispute,
 	message,
 	order,
 	quote,
@@ -75,14 +76,19 @@ export async function getDashboardStats() {
 				completed: count(sql`case when ${order.status} = 'completed' then 1 end`),
 				booked: count(sql`case when ${bookedOrder} then 1 end`),
 				cancelled: count(sql`case when ${order.status} in ('cancelled', 'refunded') then 1 end`),
+				// #53: a decided dispute counts with its settlement, refunded money as refunded.
 				gmvCents:
-					sql<number>`coalesce(sum(${order.priceCents}) filter (where ${bookedOrder}), 0)`.mapWith(
+					sql<number>`coalesce(sum(${order.priceCents} - coalesce(${dispute.refundCents}, 0)) filter (where ${bookedOrder}), 0)`.mapWith(
 						Number
 					),
 				commissionEarnedCents:
-					sql<number>`coalesce(sum(${order.commissionCents}) filter (where ${order.status} = 'completed'), 0)`.mapWith(
+					sql<number>`coalesce(sum(coalesce(${dispute.commissionCents}, ${order.commissionCents})) filter (where ${order.status} = 'completed'), 0)`.mapWith(
 						Number
 					),
+				refundedCents: sql<number>`coalesce(sum(case
+						when ${dispute.id} is not null then ${dispute.refundCents}
+						when ${order.status} = 'refunded' or ${order.stripeRefundId} is not null then ${order.priceCents}
+						else 0 end), 0)`.mapWith(Number),
 				commissionPendingCents:
 					sql<number>`coalesce(sum(${order.commissionCents}) filter (where ${order.status} in ('paid', 'in_progress', 'repaired', 'disputed')), 0)`.mapWith(
 						Number
@@ -93,6 +99,7 @@ export async function getDashboardStats() {
 					)
 			})
 			.from(order)
+			.leftJoin(dispute, and(eq(dispute.orderId, order.id), eq(dispute.status, 'resolved')))
 			.then(([r]) => r),
 		Promise.all([
 			db.select({ n: count() }).from(conversation),
@@ -130,7 +137,8 @@ async function getWeeklyStats(weeks: number) {
 			(select count(*) from ${user} u where date_trunc('week', u.created_at) = w.week)::int as users,
 			(select count(*) from ${repairRequest} r where date_trunc('week', r.created_at) = w.week)::int as requests,
 			(select count(*) from ${order} o where date_trunc('week', o.created_at) = w.week)::int as orders,
-			(select coalesce(sum(o.price_cents), 0) from ${order} o
+			(select coalesce(sum(o.price_cents - coalesce(d.refund_cents, 0)), 0) from ${order} o
+				left join ${dispute} d on d.order_id = o.id and d.status = 'resolved'
 				where date_trunc('week', o.created_at) = w.week
 				and o.status in ('paid', 'in_progress', 'repaired', 'completed', 'disputed'))::int as gmv_cents
 		from w

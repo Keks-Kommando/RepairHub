@@ -628,6 +628,13 @@ export const dispute = pgTable(
 		decisionNote: text('decision_note'),
 		decidedBy: text('decided_by').references(() => user.id, { onDelete: 'set null' }),
 		decidedAt: timestamp('decided_at', { withTimezone: true }),
+		// Carrying out the decision (Stripe). Each id is saved as soon as Stripe returns it, so a
+		// retry after an error only does what is still missing, with the stored amounts.
+		stripeRefundId: text('stripe_refund_id'),
+		stripeTransferId: text('stripe_transfer_id'),
+		executionStartedAt: timestamp('execution_started_at', { withTimezone: true }),
+		executionError: text('execution_error'),
+		executedAt: timestamp('executed_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(t) => [

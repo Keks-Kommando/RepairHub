@@ -64,18 +64,25 @@ export async function expireCheckoutSession(sessionId: string) {
  * Refunds a payment, fully or (dispute decision, #53) a part of it. Safe to repeat: Stripe
  * returns the same refund for the same key.
  */
-export async function refundPayment(paymentIntentId: string, amountCents?: number) {
+export async function refundPayment(
+	paymentIntentId: string,
+	amountCents?: number,
+	/** Overrides the key, e.g. one per dispute, so a retry can never refund twice. */
+	idempotencyKey?: string,
+	metadata?: Record<string, string>
+) {
 	const refund = await callStripe((s) =>
 		s.refunds.create(
 			{
 				payment_intent: paymentIntentId,
 				reason: 'requested_by_customer',
-				...(amountCents ? { amount: amountCents } : {})
+				...(amountCents ? { amount: amountCents } : {}),
+				...(metadata ? { metadata } : {})
 			},
 			{
-				idempotencyKey: amountCents
-					? `refund-${paymentIntentId}-${amountCents}`
-					: `refund-${paymentIntentId}`
+				idempotencyKey:
+					idempotencyKey ??
+					(amountCents ? `refund-${paymentIntentId}-${amountCents}` : `refund-${paymentIntentId}`)
 			}
 		)
 	);
@@ -92,6 +99,8 @@ export async function transferPayout(opts: {
 	paymentIntentId: string;
 	amountCents: number;
 	destination: string;
+	/** Default `transfer-<orderId>`. A retry after a failed call needs a new key. */
+	idempotencyKey?: string;
 }) {
 	const transfer = await callStripe(async (s) => {
 		const intent = await s.paymentIntents.retrieve(opts.paymentIntentId);
@@ -105,10 +114,31 @@ export async function transferPayout(opts: {
 				metadata: { order_id: opts.orderId },
 				...(charge ? { source_transaction: typeof charge === 'string' ? charge : charge.id } : {})
 			},
-			{ idempotencyKey: `transfer-${opts.orderId}` }
+			{ idempotencyKey: opts.idempotencyKey ?? `transfer-${opts.orderId}` }
 		);
 	});
 	return transfer.id;
 }
 
 export type CheckoutSession = Stripe.Checkout.Session;
+
+/**
+ * A transfer for this order that already reached Stripe (transfer_group `order_<id>`), so a
+ * retry never pays out twice even when our database missed the id.
+ */
+export async function findOrderTransfer(orderId: string) {
+	const list = await callStripe((s) =>
+		s.transfers.list({ transfer_group: `order_${orderId}`, limit: 10 })
+	);
+	return list.data.find((t) => !t.reversed) ?? null;
+}
+
+/** A refund made for this dispute (metadata `dispute_id`), for the same reason. */
+export async function findDisputeRefund(paymentIntentId: string, disputeId: string) {
+	const list = await callStripe((s) =>
+		s.refunds.list({ payment_intent: paymentIntentId, limit: 20 })
+	);
+	return (
+		list.data.find((r) => r.metadata?.dispute_id === disputeId && r.status !== 'failed') ?? null
+	);
+}

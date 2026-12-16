@@ -17,6 +17,7 @@ import {
 	expireCheckoutSession,
 	refundPayment,
 	retrieveCheckoutSession,
+	findOrderTransfer,
 	transferPayout,
 	type CheckoutSession
 } from '#lib/server/payments.ts';
@@ -544,12 +545,18 @@ export async function releasePayout(orderId: string): Promise<boolean> {
 		const amountCents = settled ? (settled.payoutCents ?? 0) : current.payoutCents;
 		if (amountCents <= 0) return false;
 
-		const transferId = await transferPayout({
-			orderId,
-			paymentIntentId: current.stripePaymentIntentId,
-			amountCents,
-			destination: profile.stripeAccountId
-		});
+		// The order row is locked, so no second run can race us. A transfer that reached Stripe but
+		// not our database counts as done; otherwise a fresh key per attempt, because Stripe
+		// replays a failed call (or refuses changed parameters) for the same key for 24 h.
+		const transferId =
+			(await findOrderTransfer(orderId))?.id ??
+			(await transferPayout({
+				orderId,
+				paymentIntentId: current.stripePaymentIntentId,
+				amountCents,
+				destination: profile.stripeAccountId,
+				idempotencyKey: `transfer-${orderId}-${Date.now()}`
+			}));
 		await tx.update(order).set({ stripeTransferId: transferId }).where(eq(order.id, orderId));
 		await tx.insert(orderEvent).values({
 			orderId,

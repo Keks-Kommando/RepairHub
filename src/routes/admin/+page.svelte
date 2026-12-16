@@ -109,8 +109,12 @@
 				<dd class="tabular-nums">{s.orders.completed}</dd>
 			</div>
 			<div class="flex justify-between">
-				<dt>Storniert</dt>
+				<dt>Storniert / erstattet</dt>
 				<dd class="tabular-nums">{s.orders.cancelled}</dd>
+			</div>
+			<div class="flex justify-between">
+				<dt>Erstattet</dt>
+				<dd class="tabular-nums">{formatCents(s.orders.refundedCents)}</dd>
 			</div>
 			<div class="flex justify-between border-t border-edge pt-1">
 				<dt>Ø Auftragswert</dt>
