@@ -27,6 +27,9 @@ export const RATE_LIMITS = {
 	conversation: { max: 20, windowSeconds: HOUR },
 	/** Reviews per user (one per order anyway; this stops scripted bursts). */
 	review: { max: 10, windowSeconds: HOUR },
+	/** "Passwort vergessen" (#11): per email address and per IP, every request counts. */
+	passwordReset: { max: 3, windowSeconds: HOUR },
+	passwordResetIp: { max: 10, windowSeconds: HOUR },
 	/** Data exports (#16) per user. */
 	export: { max: 3, windowSeconds: 24 * HOUR },
 	/** Reports ("Melden", #52) per user. */

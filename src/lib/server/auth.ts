@@ -8,12 +8,35 @@ import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/auth.schema.ts';
 import { impersonation } from '#lib/server/impersonation.ts';
+import { passwordResetEmail } from '#lib/server/account-emails.ts';
+import { sendMailNow } from '#lib/server/mail.ts';
+
+/** A reset link (#11) works this long, and only once (Better Auth deletes the token). */
+export const RESET_LINK_SECONDS = 60 * 60;
 
 export const auth = betterAuth({
 	baseURL: ORIGIN,
 	secret: BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: 'pg' }),
-	emailAndPassword: { enabled: true },
+	emailAndPassword: {
+		enabled: true,
+		// #11: our own page takes the token (/passwort-zuruecksetzen), not Better Auth's endpoint.
+		resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+		revokeSessionsOnPasswordReset: true,
+		async sendResetPassword({ user: u, token }) {
+			await sendMailNow({
+				to: u.email,
+				userId: u.id,
+				kind: 'password_reset',
+				sensitive: true,
+				email: passwordResetEmail(u.name, token)
+			});
+		},
+		// A temporary password from the super admin is replaced by the new one.
+		async onPasswordReset({ user: u }) {
+			await db.update(user).set({ mustChangePassword: false }).where(eq(user.id, u.id));
+		}
+	},
 	user: {
 		// Profile fields (Technical.md 6.1). `input: false`: only our own validated actions write them,
 		// not Better Auth's public sign-up / update-user endpoints.
