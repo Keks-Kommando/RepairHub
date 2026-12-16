@@ -25,7 +25,11 @@ export const user = pgTable('user', {
 	// Generated test account (admin test data). Looks like a normal user to everyone else.
 	isTest: boolean('is_test').default(false).notNull(),
 	// Anonymised by the super admin: name and email are scrubbed, login is gone, shared data stays.
-	deletedAt: timestamp('deleted_at')
+	deletedAt: timestamp('deleted_at'),
+	// #10: signed up while emails could be sent, so the email has to be confirmed before posting,
+	// quoting or messaging. Everyone else (older accounts, sign-ups without email) counts as
+	// confirmed.
+	verificationRequired: boolean('verification_required').default(false).notNull()
 });
 
 export const session = pgTable(

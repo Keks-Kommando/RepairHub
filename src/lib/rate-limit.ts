@@ -30,6 +30,8 @@ export const RATE_LIMITS = {
 	/** "Passwort vergessen" (#11): per email address and per IP, every request counts. */
 	passwordReset: { max: 3, windowSeconds: HOUR },
 	passwordResetIp: { max: 10, windowSeconds: HOUR },
+	/** New confirmation links (#10) per user. */
+	verifyEmail: { max: 3, windowSeconds: HOUR },
 	/** Data exports (#16) per user. */
 	export: { max: 3, windowSeconds: 24 * HOUR },
 	/** Reports ("Melden", #52) per user. */

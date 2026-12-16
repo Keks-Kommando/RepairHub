@@ -8,11 +8,34 @@ import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/auth.schema.ts';
 import { impersonation } from '#lib/server/impersonation.ts';
-import { passwordResetEmail } from '#lib/server/account-emails.ts';
-import { sendMailNow } from '#lib/server/mail.ts';
+import { StatusDomainError } from '#lib/server/errors.ts';
+import { passwordResetEmail, verifyEmailEmail } from '#lib/server/account-emails.ts';
+import { mailConfigured, sendMailNow } from '#lib/server/mail.ts';
 
 /** A reset link (#11) works this long, and only once (Better Auth deletes the token). */
 export const RESET_LINK_SECONDS = 60 * 60;
+/** A confirmation link (#10) works for a day; a new one can be requested any time. */
+export const VERIFY_LINK_SECONDS = 24 * 60 * 60;
+
+/**
+ * #10: whether this user must confirm their email before posting, quoting or messaging. Only
+ * while emails can be sent, and only for accounts created since then.
+ */
+export function needsEmailVerification(
+	u: { emailVerified: boolean; verificationRequired?: boolean | null } | null | undefined
+) {
+	return Boolean(mailConfigured && u?.verificationRequired && !u.emailVerified);
+}
+
+/** Throws (403) for actions that need a confirmed email; the actions turn it into a message. */
+export function requireVerifiedEmail(u: Parameters<typeof needsEmailVerification>[0]) {
+	if (needsEmailVerification(u)) {
+		throw new StatusDomainError(
+			403,
+			'Bitte bestätige zuerst deine E-Mail-Adresse – den Link findest du in deinem Postfach (oder fordere oben einen neuen an).'
+		);
+	}
+}
 
 export const auth = betterAuth({
 	baseURL: ORIGIN,
@@ -52,13 +75,37 @@ export const auth = betterAuth({
 			isSuperAdmin: { type: 'boolean', required: true, defaultValue: false, input: false },
 			mustChangePassword: { type: 'boolean', required: true, defaultValue: false, input: false },
 			isTest: { type: 'boolean', required: true, defaultValue: false, input: false },
-			deletedAt: { type: 'date', required: false, input: false }
+			deletedAt: { type: 'date', required: false, input: false },
+			// #10, see needsEmailVerification.
+			verificationRequired: { type: 'boolean', required: true, defaultValue: false, input: false }
 		},
 		// Unverified emails can be changed directly. Once email verification exists, verified
 		// users will need a confirmation email instead.
 		changeEmail: { enabled: true, updateEmailWithoutVerification: true }
 	},
+	// #10: a confirmation link on sign-up, only while emails can be sent.
+	emailVerification: {
+		sendOnSignUp: mailConfigured,
+		expiresIn: VERIFY_LINK_SECONDS,
+		async sendVerificationEmail({ user: u, token }) {
+			await sendMailNow({
+				to: u.email,
+				userId: u.id,
+				kind: 'verify_email',
+				sensitive: true,
+				email: verifyEmailEmail(u.name, token)
+			});
+		}
+	},
 	databaseHooks: {
+		user: {
+			create: {
+				// Only accounts created while emails work must confirm theirs.
+				async before(data) {
+					return { data: { ...data, verificationRequired: mailConfigured } };
+				}
+			}
+		},
 		session: {
 			create: {
 				// Banned users can't log in. Their existing sessions are deleted when they are banned.

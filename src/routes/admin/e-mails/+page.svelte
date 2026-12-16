@@ -42,6 +42,10 @@
 			<div class="flex-1 text-sm">
 				<p class="font-semibold">E-Mail-Versand ist eingerichtet</p>
 				<p class="text-neutral-400">Absender: <code>{data.sender}</code></p>
+				<p class="text-neutral-400">
+					Aktiv: Benachrichtigungen, „Passwort vergessen“ und E-Mail-Bestätigung für neue Konten
+					(ältere Konten gelten als bestätigt).
+				</p>
 			</div>
 			<form method="post" action="?/test" use:enhance>
 				<button

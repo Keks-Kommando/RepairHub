@@ -1,12 +1,21 @@
 import type { LayoutServerLoad } from './$types';
 import { countUnreadMessages } from '#lib/server/conversations.ts';
 import { countUnreadNotifications } from '#lib/server/notifications.ts';
+import { needsEmailVerification } from '#lib/server/auth.ts';
 
 export const load: LayoutServerLoad = async (event) => {
 	// Re-run by `invalidate('app:unread')`: polled from the layout, and after reading a chat.
 	event.depends('app:unread');
 	const user = event.locals.user;
-	if (!user) return { user: null, unreadMessages: 0, unreadNotifications: 0, impersonation: null };
+	if (!user) {
+		return {
+			user: null,
+			unreadMessages: 0,
+			unreadNotifications: 0,
+			impersonation: null,
+			verifyEmail: null
+		};
+	}
 	const impersonator = event.locals.impersonator;
 	const [unreadMessages, unreadNotifications] = await Promise.all([
 		countUnreadMessages(user.id),
@@ -17,6 +26,8 @@ export const load: LayoutServerLoad = async (event) => {
 		unreadMessages,
 		unreadNotifications,
 		// Drives the warning banner while the super admin acts as this user.
-		impersonation: impersonator ? { by: impersonator.name, isTest: user.isTest } : null
+		impersonation: impersonator ? { by: impersonator.name, isTest: user.isTest } : null,
+		// #10: banner with a resend button while the email still has to be confirmed.
+		verifyEmail: needsEmailVerification(user) ? user.email : null
 	};
 };

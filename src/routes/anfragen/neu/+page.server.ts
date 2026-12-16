@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { requireVerifiedEmail } from '#lib/server/auth.ts';
 import { fieldErrors } from '#lib/schemas/form.ts';
 import { readRequestForm, repairRequestSchema } from '#lib/schemas/request.ts';
 import { failOnDomainError } from '#lib/server/errors.ts';
@@ -39,6 +40,7 @@ export const actions: Actions = {
 
 		let created: { id: string };
 		try {
+			requireVerifiedEmail(user);
 			await limitUser(event, 'request');
 			created = await createRequest(user.id, parsed.data);
 		} catch (e) {

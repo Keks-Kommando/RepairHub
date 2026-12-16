@@ -13,6 +13,7 @@
 	import Crown from 'phosphor-svelte/lib/Crown';
 	import Warning from 'phosphor-svelte/lib/Warning';
 	import Bell from 'phosphor-svelte/lib/Bell';
+	import EnvelopeSimple from 'phosphor-svelte/lib/EnvelopeSimple';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -54,6 +55,7 @@
 		}, UNREAD_POLL_INTERVAL_MS);
 		return () => clearInterval(timer);
 	});
+	let verifyNote = $state('');
 </script>
 
 <svelte:head>
@@ -285,6 +287,40 @@
 	</header>
 
 	<main id="inhalt" class="mx-auto w-full max-w-6xl flex-1 px-4 pt-10 pb-24">
+		{#if data.verifyEmail}
+			<div
+				class="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-amber-400/10 p-4 text-sm ring-1 ring-amber-400/30"
+			>
+				<EnvelopeSimple size={20} weight="duotone" class="shrink-0 text-amber-300" />
+				<p class="min-w-0 flex-1">
+					<strong class="text-amber-200">Bitte bestätige deine E-Mail-Adresse.</strong>
+					<span class="text-neutral-300">
+						Wir haben einen Link an {data.verifyEmail} geschickt. Bis dahin kannst du keine Anfragen,
+						Angebote oder Nachrichten senden.
+					</span>
+				</p>
+				<form
+					method="post"
+					action="/email-bestaetigen?/resend"
+					use:enhance={() =>
+						async ({ result }) => {
+							verifyNote =
+								result.type === 'success'
+									? String(result.data?.resent ?? '')
+									: result.type === 'failure'
+										? String(result.data?.resendError ?? '')
+										: '';
+						}}
+				>
+					<button
+						class="rounded-md bg-amber-400 px-3 py-1.5 font-semibold text-neutral-950 hover:bg-amber-300"
+					>
+						Link erneut senden
+					</button>
+				</form>
+				{#if verifyNote}<p class="w-full text-amber-100">{verifyNote}</p>{/if}
+			</div>
+		{/if}
 		{@render children()}
 	</main>
 

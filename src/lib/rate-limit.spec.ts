@@ -32,6 +32,7 @@ describe('fixed windows', () => {
 		expect(RATE_LIMITS.report).toEqual({ max: 10, windowSeconds: 3600 });
 		expect(RATE_LIMITS.export).toEqual({ max: 3, windowSeconds: 86400 });
 		expect(RATE_LIMITS.passwordReset).toEqual({ max: 3, windowSeconds: 3600 });
+		expect(RATE_LIMITS.verifyEmail).toEqual({ max: 3, windowSeconds: 3600 });
 	});
 });
 

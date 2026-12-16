@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
+import { requireVerifiedEmail } from '#lib/server/auth.ts';
 import { closeRequest, getRequest, renewRequest } from '#lib/server/requests.ts';
 import {
 	createQuote,
@@ -107,6 +108,7 @@ export const actions: Actions = {
 		}
 
 		try {
+			requireVerifiedEmail(user);
 			await limitUser(event, 'quote');
 			await createQuote(user.id, event.params.id, parsed.data);
 		} catch (e) {
@@ -121,6 +123,7 @@ export const actions: Actions = {
 
 		let conversationId: string;
 		try {
+			requireVerifiedEmail(user);
 			// Only new conversations count; reopening an existing one is free.
 			if (!(await getConversationIdFor(event.params.id, user.id))) {
 				await limitUser(event, 'conversation');

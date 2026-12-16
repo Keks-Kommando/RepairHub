@@ -1,6 +1,7 @@
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
+import { requireVerifiedEmail } from '#lib/server/auth.ts';
 import {
 	cancelOrder,
 	confirmCompleted,
@@ -152,6 +153,7 @@ export const actions: Actions = {
 		const dispute = await getDisputeForOrder(event.params.id);
 		if (!dispute) return fail(404, { message: 'Streitfall nicht gefunden.' });
 		try {
+			requireVerifiedEmail(user);
 			await limitUser(event, 'message');
 			await addStatement(dispute.id, { id: user.id, isAdmin: user.isAdmin }, parsed.data.body);
 		} catch (e) {

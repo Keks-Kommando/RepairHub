@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
+import { requireVerifiedEmail } from '#lib/server/auth.ts';
 import {
 	getConversationForUser,
 	listMessages,
@@ -44,6 +45,7 @@ export const actions: Actions = {
 		}
 
 		try {
+			requireVerifiedEmail(user);
 			await limitUser(event, 'message');
 			await sendMessage(event.params.id, user.id, body, images);
 		} catch (e) {

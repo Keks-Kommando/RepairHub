@@ -22,3 +22,23 @@ export function passwordResetEmail(name: string, token: string) {
 		mailOrigin
 	);
 }
+
+export function verifyEmailEmail(name: string, token: string) {
+	return renderEmail(
+		{
+			subject: 'Bitte bestätige deine E-Mail – RepairHub',
+			heading: 'Willkommen bei RepairHub!',
+			paragraphs: [
+				`Hallo ${name},`,
+				'bitte bestätige kurz deine E-Mail-Adresse. Danach kannst du Anfragen stellen, Angebote schicken und Nachrichten schreiben.'
+			],
+			button: {
+				label: 'E-Mail bestätigen',
+				url: `/email-bestaetigen?token=${encodeURIComponent(token)}`
+			},
+			note: 'Der Link gilt 24 Stunden. Wenn du dich nicht bei RepairHub registriert hast, ignoriere diese E-Mail.',
+			footer: 'account'
+		},
+		mailOrigin
+	);
+}
