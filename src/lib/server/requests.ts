@@ -225,7 +225,8 @@ export async function getRequest(id: string) {
 			expiresAt: repairRequest.expiresAt,
 			customerId: repairRequest.customerId,
 			customerName: user.name,
-			customerBanned: sql<boolean>`${user.bannedAt} is not null`
+			customerBanned: sql<boolean>`${user.bannedAt} is not null`,
+			hiddenAt: repairRequest.hiddenAt
 		})
 		.from(repairRequest)
 		.innerJoin(category, eq(repairRequest.categoryId, category.id))

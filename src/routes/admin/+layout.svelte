@@ -7,6 +7,7 @@
 	import Wrench from 'phosphor-svelte/lib/Wrench';
 	import Receipt from 'phosphor-svelte/lib/Receipt';
 	import Flask from 'phosphor-svelte/lib/Flask';
+	import Flag from 'phosphor-svelte/lib/Flag';
 	import ClockCounterClockwise from 'phosphor-svelte/lib/ClockCounterClockwise';
 	import type { LayoutProps } from './$types';
 
@@ -16,6 +17,7 @@
 		{ href: '/admin', label: 'Übersicht', icon: Gauge },
 		{ href: '/admin/nutzer', label: 'Nutzer', icon: Users },
 		{ href: '/admin/kategorien', label: 'Kategorien', icon: Tag },
+		{ href: '/admin/meldungen', label: 'Meldungen', icon: Flag, count: data.openReports },
 		// Super admin only (#64).
 		...(data.isSuperAdmin
 			? [
@@ -57,6 +59,12 @@
 				>
 					<link.icon size={16} weight={current ? 'fill' : 'bold'} />
 					{link.label}
+					{#if 'count' in link && link.count}
+						<span
+							class="rounded-full bg-red-400 px-1.5 text-xs font-semibold text-neutral-950 tabular-nums"
+							>{link.count}</span
+						>
+					{/if}
 				</a>
 			{/each}
 		</nav>

@@ -14,6 +14,7 @@
 		r.createdAt.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
 	);
 	const usesRadius = $derived(r.handoverModes.some((m) => m === 'dropoff' || m === 'onsite'));
+	import ReportButton from '#lib/components/ReportButton.svelte';
 </script>
 
 <svelte:head><title>{r.name} – Reparateur – RepairHub</title></svelte:head>
@@ -30,6 +31,9 @@
 		<div class="min-w-0 flex-1">
 			<div class="mb-1 text-xs font-medium text-emerald-400">Reparateur</div>
 			<h1 class="text-3xl font-semibold tracking-tight">{r.name}</h1>
+			{#if !data.isOwn}
+				<ReportButton targetType="user" targetId={r.id} />
+			{/if}
 			{#if r.kind === 'business'}
 				<div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-300">
 					<span

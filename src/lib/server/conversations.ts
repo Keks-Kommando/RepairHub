@@ -11,6 +11,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { IMAGE_ONLY_PREVIEW, isOwnChatImagePath, MAX_CHAT_IMAGES } from '#lib/chat-images.ts';
 import { verifyChatImage } from '#lib/server/storage.ts';
+import { createSystemReport } from '#lib/server/reports.ts';
 import { DomainError } from '#lib/server/errors.ts';
 import { markGroupRead, notifySafely } from '#lib/server/notifications.ts';
 import { looksLikeContactInfo } from '#lib/contact.ts';
@@ -198,7 +199,9 @@ export async function sendMessage(
 				flaggedContactInfo: !convo.bookedOrderId && looksLikeContactInfo(body),
 				createdAt: now
 			})
-			.returning({ id: message.id });
+			.returning({ id: message.id, flagged: message.flaggedContactInfo });
+		// #52: flagged messages show up in the admin's report queue as system reports.
+		if (sent.flagged) await createSystemReport(tx, sent.id);
 		if (paths.length) {
 			await tx
 				.insert(messageImage)

@@ -25,6 +25,8 @@
 		isAdmin?: boolean;
 		emptyText?: string;
 	} = $props();
+	import ReportButton from '#lib/components/ReportButton.svelte';
+	import { page } from '$app/state';
 </script>
 
 {#if reviews.length}
@@ -50,6 +52,9 @@
 				</div>
 				{#if r.text}
 					<p class="mt-2 text-sm whitespace-pre-line text-neutral-200">{r.text}</p>
+				{/if}
+				{#if page.data.user?.id !== r.authorId}
+					<div class="mt-2"><ReportButton targetType="review" targetId={r.id} /></div>
 				{/if}
 				{#if isAdmin}
 					<form method="post" action="?/removeReview" use:enhance class="mt-2">

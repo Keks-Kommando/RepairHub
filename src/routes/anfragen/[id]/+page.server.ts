@@ -26,6 +26,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	const userId = locals.user?.id;
 	const isOwner = userId === request.customerId;
+	// Hidden after a report (#52): only the owner and admins still see it.
+	if (request.hiddenAt && !isOwner && !locals.user?.isAdmin) error(404, 'Anfrage nicht gefunden');
 
 	if (isOwner) {
 		const [quotes, orderId] = await Promise.all([

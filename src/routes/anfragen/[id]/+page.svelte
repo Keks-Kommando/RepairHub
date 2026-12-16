@@ -50,6 +50,7 @@
 			: '';
 		return `Anfrage wirklich zurückziehen?${warning} Das kann nicht rückgängig gemacht werden.`;
 	});
+	import ReportButton from '#lib/components/ReportButton.svelte';
 </script>
 
 <svelte:head><title>{request.title} – RepairHub</title></svelte:head>
@@ -94,6 +95,9 @@
 			'de-DE'
 		)} · {request.plz}
 		{request.city}
+		{#if !data.isOwner}
+			· <ReportButton targetType="request" targetId={request.id} />
+		{/if}
 	</p>
 
 	{#if photo}

@@ -12,6 +12,7 @@
 	const memberSince = $derived(
 		profile.createdAt.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
 	);
+	import ReportButton from '#lib/components/ReportButton.svelte';
 </script>
 
 <svelte:head><title>{profile.name} – RepairHub</title></svelte:head>
@@ -34,6 +35,9 @@
 					<span>{profile.plz} {profile.city}</span>
 				{/if}
 				<span>Mitglied seit {memberSince}</span>
+				{#if !data.isOwn}
+					<ReportButton targetType="user" targetId={profile.id} />
+				{/if}
 			</div>
 			<div class="mt-2 grid gap-1 text-sm text-neutral-300 sm:grid-cols-2">
 				<div>

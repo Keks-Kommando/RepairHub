@@ -181,6 +181,7 @@
 
 	const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 	const time = (d: Date) => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+	import ReportButton from '#lib/components/ReportButton.svelte';
 </script>
 
 <svelte:head><title>Chat mit {conversation.otherPartyName} – RepairHub</title></svelte:head>
@@ -254,6 +255,9 @@
 						<p class="text-sm break-words whitespace-pre-line">{m.body}</p>
 					{/if}
 					<p class="mt-0.5 text-right text-xs {mine ? 'text-neutral-950/60' : 'text-neutral-500'}">
+						{#if !mine}
+							<ReportButton targetType="message" targetId={m.id} class="mr-2" />
+						{/if}
 						{time(m.createdAt)}
 					</p>
 				</div>

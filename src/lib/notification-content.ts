@@ -36,7 +36,16 @@ export type NotificationEvent =
 	| { type: 'new_message'; conversationId: string; senderName: string; preview: string }
 	| { type: 'new_review'; orderId: string; authorName: string; requestTitle: string }
 	| { type: 'payout_sent'; orderId: string; requestTitle: string; amountCents: number }
-	| { type: 'auto_confirm_reminder'; orderId: string; requestTitle: string; autoConfirmAt: Date };
+	| { type: 'auto_confirm_reminder'; orderId: string; requestTitle: string; autoConfirmAt: Date }
+	| {
+			type: 'report_resolved';
+			reportId: string;
+			/** E.g. "Anfrage", "Nachricht": what was reported. */
+			targetLabel: string;
+			/** True when the admin took action, false when they saw no breach. */
+			actionTaken: boolean;
+			note?: string | null;
+	  };
 
 export type NotificationKind = NotificationEvent['type'];
 
@@ -65,7 +74,8 @@ export const emailPreferenceOf: Record<NotificationKind, EmailNotificationType |
 	new_message: 'newMessage',
 	new_review: null,
 	payout_sent: 'payout',
-	auto_confirm_reminder: 'autoConfirmReminder'
+	auto_confirm_reminder: 'autoConfirmReminder',
+	report_resolved: null
 };
 
 const PREVIEW_LENGTH = 120;
@@ -201,6 +211,17 @@ export function renderNotification(event: NotificationEvent): NotificationConten
 				href: `/auftraege/${event.orderId}`,
 				groupKey: `reminder:${event.orderId}`,
 				once: true
+			};
+		case 'report_resolved':
+			return {
+				...base,
+				title: `Deine Meldung (${event.targetLabel}) wurde bearbeitet`,
+				body:
+					event.note ||
+					(event.actionTaken
+						? 'Danke! Wir haben Maßnahmen ergriffen.'
+						: 'Danke! Wir haben es geprüft und keinen Verstoß festgestellt.'),
+				href: '/benachrichtigungen'
 			};
 	}
 }
