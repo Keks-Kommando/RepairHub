@@ -18,6 +18,7 @@ import { createReview, getOrderReviews } from '#lib/server/reviews.ts';
 import { fieldErrors } from '#lib/schemas/form.ts';
 import { reviewSchema } from '#lib/schemas/review.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
+import { limitUser } from '#lib/server/rate-limit.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = event.locals.user;
@@ -107,6 +108,7 @@ export const actions: Actions = {
 			return fail(400, { reviewValues: raw, reviewErrors: fieldErrors(parsed.error) });
 		}
 		try {
+			await limitUser(event, 'review');
 			await createReview(event.params.id, user.id, parsed.data);
 		} catch (e) {
 			return failOnDomainError(e);

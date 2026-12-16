@@ -119,6 +119,10 @@ export const actions: Actions = {
 
 		let conversationId: string;
 		try {
+			// Only new conversations count; reopening an existing one is free.
+			if (!(await getConversationIdFor(event.params.id, user.id))) {
+				await limitUser(event, 'conversation');
+			}
 			conversationId = await startConversation(user.id, event.params.id);
 		} catch (e) {
 			return failOnDomainError(e);

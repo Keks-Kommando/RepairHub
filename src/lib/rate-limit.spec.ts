@@ -27,6 +27,8 @@ describe('fixed windows', () => {
 		expect(RATE_LIMITS.request).toEqual({ max: 10, windowSeconds: 86400 });
 		expect(RATE_LIMITS.quote).toEqual({ max: 30, windowSeconds: 3600 });
 		expect(RATE_LIMITS.upload).toEqual({ max: 60, windowSeconds: 3600 });
+		expect(RATE_LIMITS.conversation).toEqual({ max: 20, windowSeconds: 3600 });
+		expect(RATE_LIMITS.review).toEqual({ max: 10, windowSeconds: 3600 });
 	});
 });
 

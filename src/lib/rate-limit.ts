@@ -23,6 +23,12 @@ export const RATE_LIMITS = {
 	quote: { max: 30, windowSeconds: HOUR },
 	/** Signed upload-URL requests per user (request photos, chat images). */
 	upload: { max: 60, windowSeconds: HOUR },
+	/** New conversations ("Frage stellen") per user. */
+	conversation: { max: 20, windowSeconds: HOUR },
+	/** Reviews per user (one per order anyway; this stops scripted bursts). */
+	review: { max: 10, windowSeconds: HOUR },
+	// TODO(#52): add `report: { max: 10, windowSeconds: HOUR }` and call limitUser(event, 'report')
+	// in the report action once the report button exists.
 	/** Better Auth's own HTTP endpoints, which the app doesn't use itself: per IP, every call. */
 	authApi: { max: 10, windowSeconds: 15 * MINUTE }
 } satisfies Record<string, RateLimitRule>;
