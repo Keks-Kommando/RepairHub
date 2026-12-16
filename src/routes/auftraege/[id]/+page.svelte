@@ -346,7 +346,7 @@
 						{:else}
 							Vereinbare mit {data.repairerName} einen Termin für den Besuch bei dir.
 						{/if}
-						Stimmt die Details im Chat ab. Adressen folgen in einer späteren Version.
+						Die Adresse steht oben, die Details stimmt ihr im Chat ab.
 					</p>
 				{:else}
 					<p class="mb-3 text-sm text-neutral-300">
