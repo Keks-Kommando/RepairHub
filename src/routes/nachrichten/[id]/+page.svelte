@@ -173,6 +173,8 @@
 	});
 
 	function onKeydown(event: KeyboardEvent) {
+		// On touch keyboards there is no Shift+Enter, so Enter makes a new line; "Senden" sends.
+		if (matchMedia('(pointer: coarse)').matches) return;
 		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
 			if (canSend) formElement?.requestSubmit();
@@ -188,7 +190,7 @@
 
 <a href="/nachrichten" class="text-sm text-emerald-400 hover:underline">← Alle Nachrichten</a>
 
-<div class="mt-4 flex h-[70vh] flex-col rounded-xl bg-surface">
+<div class="mt-4 flex h-[70dvh] min-h-80 flex-col rounded-xl bg-surface">
 	<header class="flex items-center gap-3 border-b border-edge p-4">
 		<Avatar name={conversation.otherPartyName} image={conversation.otherPartyImage} />
 		<div class="min-w-0">
@@ -348,7 +350,8 @@
 				name="body"
 				rows="2"
 				maxlength={data.maxLength}
-				placeholder="Nachricht schreiben … (Enter senden, Shift+Enter neue Zeile)"
+				placeholder="Nachricht schreiben …"
+				aria-describedby="composer-hint"
 				bind:value={body}
 				onkeydown={onKeydown}
 				class="min-w-0 flex-1 resize-none rounded-md border-edge text-sm"></textarea>
@@ -361,6 +364,9 @@
 		</div>
 	</form>
 </div>
+		<p id="composer-hint" class="mt-1 hidden text-xs text-neutral-500 pointer-fine:block">
+			Enter sendet, Shift+Enter macht eine neue Zeile.
+		</p>
 
 {#if lightbox}
 	<!-- Lightbox (#40): click outside or Esc closes, arrows step through the message's images. -->
@@ -369,13 +375,13 @@
 		onclose={() => (lightbox = null)}
 		onkeydown={onLightboxKey}
 		onclick={(e) => e.target === dialog && dialog?.close()}
-		class="m-auto max-h-[92vh] max-w-[92vw] bg-transparent p-0 backdrop:bg-black/85"
+		class="m-auto max-h-[92dvh] max-w-[92vw] bg-transparent p-0 backdrop:bg-black/85"
 		aria-label="Bild {lightbox.index + 1} von {lightbox.ids.length}"
 	>
 		<img
 			src="/api/chat-images/{lightbox.ids[lightbox.index]}"
 			alt="Bild {lightbox.index + 1} von {lightbox.ids.length}"
-			class="max-h-[85vh] max-w-[92vw] rounded-lg object-contain"
+			class="max-h-[85dvh] max-w-[92vw] rounded-lg object-contain"
 		/>
 		<div class="mt-2 flex items-center justify-center gap-3 text-sm text-neutral-200">
 			{#if lightbox.ids.length > 1}
