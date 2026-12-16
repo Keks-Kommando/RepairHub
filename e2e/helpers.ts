@@ -69,7 +69,15 @@ export const photoFixture = new URL('./fixtures/photo.webp', import.meta.url).pa
 export async function seedOrder(
 	customerEmail: string,
 	repairerEmail: string,
-	status: 'paid' | 'repaired' | 'completed',
+	status:
+		| 'awaiting_payment'
+		| 'paid'
+		| 'in_progress'
+		| 'repaired'
+		| 'completed'
+		| 'cancelled'
+		| 'disputed'
+		| 'refunded',
 	title: string
 ) {
 	const [customer, repairer] = await Promise.all([userId(customerEmail), userId(repairerEmail)]);

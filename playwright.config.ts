@@ -20,11 +20,16 @@ export default defineConfig({
 		screenshot: 'only-on-failure'
 	},
 	projects: [
-		{ name: 'desktop', use: { ...devices['Desktop Chrome'] } },
 		{
-			// Flows 1–3 once more on a phone-sized screen (Chromium with iPhone metrics).
+			name: 'desktop',
+			testIgnore: /layout\.spec\.ts/,
+			use: { ...devices['Desktop Chrome'] }
+		},
+		{
+			// Flows 1–3 once more on a phone-sized screen (Chromium with iPhone metrics), plus the
+			// sideways-scroll guard for every logged-in page (#59).
 			name: 'mobile',
-			testMatch: /marketplace\.spec\.ts/,
+			testMatch: /(marketplace|layout)\.spec\.ts/,
 			use: { ...devices['iPhone 13'], browserName: 'chromium' }
 		}
 	],
