@@ -10,6 +10,8 @@
 	import Flag from 'phosphor-svelte/lib/Flag';
 	import Scales from 'phosphor-svelte/lib/Scales';
 	import ClockCounterClockwise from 'phosphor-svelte/lib/ClockCounterClockwise';
+	import EnvelopeSimple from 'phosphor-svelte/lib/EnvelopeSimple';
+	import Warning from 'phosphor-svelte/lib/Warning';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -26,6 +28,7 @@
 					{ href: '/admin/anfragen', label: 'Anfragen', icon: Wrench },
 					{ href: '/admin/auftraege', label: 'Aufträge', icon: Receipt },
 					{ href: '/admin/testdaten', label: 'Testdaten', icon: Flask },
+					{ href: '/admin/e-mails', label: 'E-Mails', icon: EnvelopeSimple },
 					{ href: '/admin/protokoll', label: 'Protokoll', icon: ClockCounterClockwise }
 				]
 			: [])
@@ -71,6 +74,22 @@
 			{/each}
 		</nav>
 	</div>
+
+	{#if data.mailWarning && !page.url.pathname.startsWith('/admin/e-mails')}
+		<a
+			href="/admin/e-mails"
+			class="mb-6 flex items-start gap-3 rounded-xl bg-amber-400/10 p-4 text-sm ring-1 ring-amber-400/30 hover:bg-amber-400/15"
+		>
+			<Warning size={20} weight="duotone" class="mt-0.5 shrink-0 text-amber-300" />
+			<span>
+				<strong class="text-amber-200">E-Mail-Versand ist nicht eingerichtet.</strong>
+				<span class="text-neutral-300">
+					Keine Benachrichtigungen per E-Mail, kein „Passwort vergessen“, keine E-Mail-Bestätigung.
+					So richtest du es ein →
+				</span>
+			</span>
+		</a>
+	{/if}
 
 	{@render children()}
 </div>

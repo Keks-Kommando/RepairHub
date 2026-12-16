@@ -1,19 +1,21 @@
 import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { notification } from '#lib/server/db/schema.ts';
+import { emailOutbox, notification, user } from '#lib/server/db/schema.ts';
 import {
+	emailPreferenceOf,
 	renderNotification,
 	type NotificationContent,
 	type NotificationEvent
 } from '#lib/notification-content.ts';
+import { readNotificationPrefs } from '#lib/notifications.ts';
+import { MESSAGE_EMAIL_INTERVAL_MINUTES, renderEmail } from '#lib/email.ts';
+import { mailOrigin, queueMail } from '#lib/server/mail.ts';
 
 type Db = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * A way to reach a user. `notify()` hands every notification to each channel in `channels`.
- * In-app is the only one for now. Email (#51) is meant to be added as a second channel that
- * checks the user's email preferences (`emailPreferenceOf`) and sends after the transaction
- * committed, e.g. from rows it reads back, so a rolled-back action never sends an email.
+ * A way to reach a user. `notify()` hands every notification to each channel in `channels`:
+ * in-app (#41) and email (#51).
  */
 export interface NotificationChannel {
 	name: string;
@@ -61,7 +63,68 @@ const inAppChannel: NotificationChannel = {
 	}
 };
 
-const channels: NotificationChannel[] = [inAppChannel];
+/**
+ * Email (#51): only kinds with an email preference (`emailPreferenceOf`), and only when the user
+ * has it on. The email goes into the outbox with the action's transaction and is sent after the
+ * request, so a rolled-back action never sends one. Chat messages: at most one email per
+ * conversation every 15 minutes; `once` notifications only ever once.
+ */
+const emailChannel: NotificationChannel = {
+	name: 'email',
+	async deliver(executor, userId, content) {
+		const preference = emailPreferenceOf[content.type];
+		if (!preference) return;
+		const [recipient] = await executor
+			.select({
+				name: user.name,
+				email: user.email,
+				prefs: user.notificationPrefs,
+				bannedAt: user.bannedAt,
+				deletedAt: user.deletedAt
+			})
+			.from(user)
+			.where(eq(user.id, userId));
+		if (!recipient || recipient.bannedAt || recipient.deletedAt) return;
+		if (!readNotificationPrefs(recipient.prefs)[preference]) return;
+
+		const groupKey = content.groupKey;
+		if (groupKey) {
+			const recent = content.once
+				? undefined
+				: sql`${emailOutbox.createdAt} > now() - make_interval(mins => ${MESSAGE_EMAIL_INTERVAL_MINUTES})`;
+			const [earlier] = await executor
+				.select({ id: emailOutbox.id })
+				.from(emailOutbox)
+				.where(and(eq(emailOutbox.userId, userId), eq(emailOutbox.groupKey, groupKey), recent))
+				.limit(1);
+			if (earlier) return;
+		}
+
+		const isMessage = content.type === 'new_message';
+		await queueMail(executor, {
+			to: recipient.email,
+			userId,
+			kind: `notification:${content.type}`,
+			groupKey,
+			email: renderEmail(
+				{
+					subject: content.title,
+					preheader: content.body ?? undefined,
+					heading: content.title,
+					paragraphs: [`Hallo ${recipient.name},`, ...(content.body ? [content.body] : [])],
+					button: { label: isMessage ? 'Zum Chat' : 'In RepairHub ansehen', url: content.href },
+					note: isMessage
+						? `Für weitere Nachrichten in diesem Chat bekommst du frühestens in ${MESSAGE_EMAIL_INTERVAL_MINUTES} Minuten wieder eine E-Mail.`
+						: undefined,
+					footer: 'notification'
+				},
+				mailOrigin
+			)
+		});
+	}
+};
+
+const channels: NotificationChannel[] = [inAppChannel, emailChannel];
 
 /**
  * Tells users about something that happened (#41). Pass the transaction of the action, so the

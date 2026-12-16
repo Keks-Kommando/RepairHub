@@ -659,3 +659,44 @@ export const disputeStatement = pgTable(
 	},
 	(t) => [index('dispute_statement_dispute_idx').on(t.disputeId, t.createdAt)]
 );
+
+// Email outbox (#51). Every email gets a row: sent, skipped (email not set up, test address,
+// preference off is not stored) or failed. The super admin sees it under Admin → E-Mails.
+// Rows are written in the transaction of the action, so a rolled-back action never sends;
+// they are sent after the request (hooks.server.ts) and, as a fallback, by the daily cron.
+// Old rows are deleted after 30 days.
+export const emailStatus = pgEnum('email_status', [
+	'pending',
+	'sending',
+	'sent',
+	'skipped',
+	'failed'
+]);
+
+export const emailOutbox = pgTable(
+	'email_outbox',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+		toAddress: text('to_address').notNull(),
+		/** `notification:<type>`, `password_reset`, `verify_email`, `account_deleted`, `test`. */
+		kind: text('kind').notNull(),
+		/** Chat bundling: at most one email per key and user in 15 minutes. */
+		groupKey: text('group_key'),
+		subject: text('subject').notNull(),
+		html: text('html').notNull(),
+		textBody: text('text_body').notNull(),
+		status: emailStatus('status').notNull().default('pending'),
+		/** Why it was skipped, or the provider's error. */
+		reason: text('reason'),
+		providerId: text('provider_id'),
+		attempts: integer('attempts').notNull().default(0),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+		sentAt: timestamp('sent_at', { withTimezone: true })
+	},
+	(t) => [
+		index('email_outbox_created_idx').on(t.createdAt),
+		index('email_outbox_user_group_idx').on(t.userId, t.groupKey, t.createdAt),
+		index('email_outbox_status_idx').on(t.status)
+	]
+);

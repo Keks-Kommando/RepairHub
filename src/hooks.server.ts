@@ -8,6 +8,7 @@ import { db } from '#lib/server/db/index.ts';
 import { user as userTable } from '#lib/server/db/schema.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { hit, RateLimitError, requestIp } from '#lib/server/rate-limit.ts';
+import { withMailQueue } from '#lib/server/mail.ts';
 
 const handleBetterAuth: Handle = async ({ event, resolve }) => {
 	const session = await auth.api.getSession({ headers: event.request.headers });
@@ -76,4 +77,11 @@ const handleForcedPasswordChange: Handle = ({ event, resolve }) => {
 	return resolve(event);
 };
 
-export const handle: Handle = sequence(handleBetterAuth, handleForcedPasswordChange);
+/** #51: emails queued during the request are sent once it is done (transactions committed). */
+const handleMailQueue: Handle = ({ event, resolve }) => withMailQueue(() => resolve(event));
+
+export const handle: Handle = sequence(
+	handleMailQueue,
+	handleBetterAuth,
+	handleForcedPasswordChange
+);

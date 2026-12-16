@@ -50,6 +50,21 @@ export const variables = defineEnvVars({
 			'Storage bucket for request photos. Use a separate one for local development, e.g. `request-photos-dev`.',
 		schema: (value) => value || 'request-photos'
 	},
+	RESEND_API_KEY: {
+		description:
+			'Resend API key (`re_…`) for emails (#51). Without it (or without MAIL_FROM) no email is sent; they are only listed under Admin → E-Mails.',
+		schema: (value) => value || undefined
+	},
+	MAIL_FROM: {
+		description:
+			'Sender for emails, on a domain verified in Resend, e.g. `RepairHub <hallo@repairhub.de>`.',
+		schema: (value) => value?.trim() || undefined
+	},
+	RESEND_API_URL: {
+		description:
+			'Only for tests: another address for the Resend API (a local mock). Defaults to `https://api.resend.com`.',
+		schema: (value) => (value || 'https://api.resend.com').replace(/\/$/, '')
+	},
 	CHAT_BUCKET: {
 		description:
 			'PRIVATE storage bucket for chat images (#40), served only through signed URLs. Created by `pnpm storage:setup`. Defaults to `chat-images`.',

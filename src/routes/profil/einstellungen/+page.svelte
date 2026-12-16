@@ -120,6 +120,7 @@
 	</form>
 
 	<form
+		id="benachrichtigungen"
 		method="post"
 		action="?/notifications"
 		use:enhance={keepValues}
@@ -128,8 +129,8 @@
 		<div>
 			<h2 class="font-semibold">E-Mail-Benachrichtigungen</h2>
 			<p class="text-sm text-neutral-300">
-				Wofür möchtest du eine E-Mail bekommen? Im Testbetrieb werden noch keine E-Mails verschickt,
-				deine Auswahl gilt, sobald das dazukommt.
+				Wofür möchtest du eine E-Mail bekommen? Neue Bewertungen und erledigte Meldungen siehst du
+				nur in der Glocke.
 			</p>
 		</div>
 		<div class="space-y-2">

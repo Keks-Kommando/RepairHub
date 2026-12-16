@@ -15,6 +15,7 @@ import {
 import { deleteStorageObjects, storageBuckets, storageEnabled } from '#lib/server/storage.ts';
 import { notify } from '#lib/server/notifications.ts';
 import { pruneRateLimits } from '#lib/server/rate-limit.ts';
+import { maintainOutbox } from '#lib/server/mail.ts';
 import {
 	autoConfirmOrder,
 	cancelUnpaidOrder,
@@ -44,6 +45,8 @@ export type MaintenanceResult = {
 	/** Orphaned files found (all of them) and deleted (at most ORPHAN_MAX_DELETES). */
 	orphansFound: number;
 	orphansDeleted: number;
+	/** Emails sent late from the outbox (#51). */
+	emailsSent: number;
 	errors: number;
 };
 
@@ -59,6 +62,7 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		payoutsSent: 0,
 		orphansFound: 0,
 		orphansDeleted: 0,
+		emailsSent: 0,
 		errors: 0
 	};
 
@@ -183,6 +187,13 @@ export async function runMaintenance(actorId: string | null = null): Promise<Mai
 		console.error('Orphan cleanup failed', e);
 	}
 
+	try {
+		result.emailsSent = (await maintainOutbox()).sent;
+	} catch (e) {
+		result.errors++;
+		console.error('Email outbox failed', e);
+	}
+
 	// The daily run only shows up in the Protokoll when it changed something; a manual one always.
 	const changed = Object.values(result).some((n) => n > 0);
 	if (changed || actorId) {
@@ -203,6 +214,7 @@ export function describeMaintenance(r: MaintenanceResult): string {
 		[r.remindersSent, 'Erinnerung zur Bestätigung', 'Erinnerungen zur Bestätigung'],
 		[r.payoutsSent, 'Auszahlung nachgeholt', 'Auszahlungen nachgeholt'],
 		[r.orphansDeleted, 'verwaiste Datei gelöscht', 'verwaiste Dateien gelöscht'],
+		[r.emailsSent, 'E-Mail nachgesendet', 'E-Mails nachgesendet'],
 		[r.errors, 'Fehler (siehe Server-Logs)', 'Fehler (siehe Server-Logs)']
 	] as const;
 	const text = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);

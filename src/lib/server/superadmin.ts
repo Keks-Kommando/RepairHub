@@ -25,6 +25,7 @@ import {
 	category,
 	conversation,
 	message,
+	emailOutbox,
 	messageImage,
 	notification,
 	order,
@@ -417,6 +418,8 @@ export async function anonymiseInTx(tx: Tx, userId: string) {
 		chatPaths = [...chatPaths, ...sentImages.map((i) => i.path)];
 	}
 	await tx.delete(notification).where(eq(notification.userId, userId));
+	// Their emails in the outbox (#51) too.
+	await tx.delete(emailOutbox).where(eq(emailOutbox.userId, userId));
 	return { photoPaths, chatPaths: [...new Set(chatPaths)] };
 }
 
