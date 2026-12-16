@@ -23,7 +23,7 @@
 				href={q.orderId ? `/auftraege/${q.orderId}` : `/anfragen/${q.requestId}`}
 				class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface p-4 hover:bg-raised"
 			>
-				<div>
+				<div class="min-w-0">
 					<div class="font-medium">{q.requestTitle}</div>
 					<div class="text-sm text-neutral-300">
 						{handoverLabels[q.handoverMode]} · gesendet am {q.createdAt.toLocaleDateString('de-DE')}

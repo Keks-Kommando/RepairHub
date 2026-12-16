@@ -28,7 +28,7 @@
 						href="/auftraege/{o.id}"
 						class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface p-4 hover:bg-raised"
 					>
-						<div>
+						<div class="min-w-0">
 							<div class="font-medium">{o.requestTitle}</div>
 							<div class="text-sm text-neutral-300">
 								{tab.role === 'customer' ? 'Reparateur' : 'Auftraggeber'}: {o.otherPartyName} ·

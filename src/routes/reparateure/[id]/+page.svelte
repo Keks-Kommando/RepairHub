@@ -42,7 +42,7 @@
 						<SealCheck size={14} weight="fill" />
 						Gewerblich
 					</span>
-					{#if r.companyName}<span>{r.companyName}</span>{/if}
+					{#if r.companyName}<span class="min-w-0 hyphens-auto">{r.companyName}</span>{/if}
 				</div>
 			{/if}
 			<div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-300">

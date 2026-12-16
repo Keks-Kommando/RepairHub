@@ -25,7 +25,7 @@
 
 <div class="mt-6"><FormResult {form} /></div>
 
-<div class="mt-6 grid gap-6 lg:grid-cols-2">
+<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
 	<section class={card}>
 		<h2 class="text-lg font-semibold">Testanfragen erzeugen</h2>
 		<p class="mt-1 text-sm text-neutral-400">

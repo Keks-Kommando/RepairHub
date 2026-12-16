@@ -45,7 +45,7 @@
 		anderen sind noch da und zeigen „Gelöschter Nutzer“.
 	</p>
 {:else}
-	<div class="mt-6 grid gap-6 lg:grid-cols-2">
+	<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
 		<section class={card}>
 			<h2 class="text-lg font-semibold">Profil</h2>
 			<form method="post" action="?/save" use:enhance class="mt-4 space-y-3">

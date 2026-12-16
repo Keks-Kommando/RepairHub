@@ -51,11 +51,11 @@
 
 <a href="/auftraege" class="text-sm text-emerald-400 hover:underline">← Meine Aufträge</a>
 
-<div class="mt-4 grid gap-6 lg:grid-cols-3">
+<div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-3">
 	<div class="space-y-6 lg:col-span-2">
 		<section class="rounded-xl bg-surface p-6">
 			<div class="flex flex-wrap items-start justify-between gap-2">
-				<div>
+				<div class="min-w-0">
 					<h1 class="text-3xl font-semibold tracking-tight">{data.requestTitle}</h1>
 					<p class="mt-1 text-sm text-neutral-400">
 						<a href="/anfragen/{order.requestId}" class="hover:underline">Zur Anfrage</a>

@@ -25,6 +25,20 @@
 
 	body {
 		@apply bg-canvas font-sans text-neutral-100 antialiased;
+		/* Long German compounds, emails and pasted URLs wrap instead of pushing the page wider (#59). */
+		overflow-wrap: break-word;
+	}
+
+	/* On phones, hyphenate German compounds in running text and headings (html lang="de"). */
+	@media (max-width: 40rem) {
+		p,
+		h1,
+		h2,
+		h3,
+		dd,
+		li {
+			hyphens: auto;
+		}
 	}
 
 	/* Faint grain so large dark surfaces don't read as dead flat. */
@@ -42,6 +56,8 @@
 	h2,
 	h3 {
 		text-wrap: balance;
+		/* Titles are often user text: an over-long word breaks instead of widening flex rows. */
+		overflow-wrap: anywhere;
 	}
 
 	p {

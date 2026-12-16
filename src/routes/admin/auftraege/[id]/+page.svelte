@@ -26,7 +26,7 @@
 
 <div class="mt-6"><FormResult {form} /></div>
 
-<div class="mt-6 grid gap-6 lg:grid-cols-2">
+<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
 	<section class="rounded-xl bg-surface p-6 text-sm">
 		<h2 class="mb-3 text-lg font-semibold">Details</h2>
 		<dl class="space-y-2">
