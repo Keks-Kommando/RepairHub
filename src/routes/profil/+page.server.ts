@@ -1,7 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { fieldErrors } from '#lib/schemas/form.ts';
+import { addressSchema } from '#lib/schemas/address.ts';
 import { profileSchema } from '#lib/schemas/profile.ts';
+import { getOwnAddresses, saveAddresses } from '#lib/server/addresses.ts';
 import { repairerProfileSchema } from '#lib/schemas/repairer.ts';
 import { getOwnRepairerProfile, saveRepairerProfile } from '#lib/server/repairers.ts';
 import { listCategoryTree } from '#lib/server/requests.ts';
@@ -13,13 +15,14 @@ import { loginUrl } from '#lib/server/redirect.ts';
 export const load: PageServerLoad = async (event) => {
 	const user = event.locals.user;
 	if (!user) return redirect(302, loginUrl(event.url));
-	const [profile, repairer, categories] = await Promise.all([
+	const [profile, repairer, categories, addresses] = await Promise.all([
 		getOwnProfile(user.id),
 		getOwnRepairerProfile(user.id),
-		listCategoryTree()
+		listCategoryTree(),
+		getOwnAddresses(user.id)
 	]);
 	if (!profile) error(404, 'Nicht gefunden');
-	return { profile, repairer, categories };
+	return { profile, repairer, categories, addresses };
 };
 
 export const actions: Actions = {
@@ -43,6 +46,38 @@ export const actions: Actions = {
 
 		await updateProfile(user.id, parsed.data);
 		return { saved: 'profile' as const };
+	},
+
+	/** Private address and optional parcel address (#17, #45). */
+	address: async (event) => {
+		const user = event.locals.user;
+		if (!user) return redirect(302, loginUrl(event.url));
+
+		const formData = await event.request.formData();
+		const text = (name: string) => formData.get(name)?.toString() ?? '';
+		const raw = {
+			street: text('street'),
+			houseNumber: text('houseNumber'),
+			plz: text('plz'),
+			city: text('city'),
+			hasShipping: formData.get('hasShipping') === 'on',
+			shippingStreet: text('shippingStreet'),
+			shippingHouseNumber: text('shippingHouseNumber'),
+			shippingPlz: text('shippingPlz'),
+			shippingCity: text('shippingCity')
+		};
+		const parsed = addressSchema.safeParse(raw);
+		if (!parsed.success) {
+			return fail(400, { addressValues: raw, addressErrors: fieldErrors(parsed.error) });
+		}
+		for (const key of ['plz', 'shippingPlz'] as const) {
+			const plz = parsed.data[key];
+			if (plz && (key === 'plz' || parsed.data.hasShipping) && !(await lookupPlz(plz))) {
+				return fail(400, { addressValues: raw, addressErrors: { [key]: UNKNOWN_PLZ } });
+			}
+		}
+		await saveAddresses(user.id, parsed.data);
+		return { saved: 'address' as const };
 	},
 
 	/** "Ich repariere auch" (#30). */

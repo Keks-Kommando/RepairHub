@@ -7,6 +7,8 @@
 	import Wallet from 'phosphor-svelte/lib/Wallet';
 	import GearSix from 'phosphor-svelte/lib/GearSix';
 	import Wrench from 'phosphor-svelte/lib/Wrench';
+	import House from 'phosphor-svelte/lib/House';
+	import LockSimple from 'phosphor-svelte/lib/LockSimple';
 	import { handoverLabels, handoverModes } from '#lib/handover.ts';
 	import { MAX_SERVICE_RADIUS_KM, repairerKindLabels } from '#lib/schemas/repairer.ts';
 	import type { PageProps } from './$types';
@@ -18,6 +20,24 @@
 	const profile = $derived(data.profile);
 	const values = $derived(form?.values ?? profile);
 	const errors = $derived<Record<string, string>>(form?.errors ?? {});
+
+	// Private address (#17, #45): what was submitted after an error, else what's saved.
+	const addressValues = $derived(
+		form?.addressValues ?? {
+			street: data.addresses.main?.street ?? '',
+			houseNumber: data.addresses.main?.houseNumber ?? '',
+			plz: data.addresses.main?.plz ?? '',
+			city: data.addresses.main?.city ?? '',
+			hasShipping: Boolean(data.addresses.shipping),
+			shippingStreet: data.addresses.shipping?.street ?? '',
+			shippingHouseNumber: data.addresses.shipping?.houseNumber ?? '',
+			shippingPlz: data.addresses.shipping?.plz ?? '',
+			shippingCity: data.addresses.shipping?.city ?? ''
+		}
+	);
+	const addressErrors = $derived<Record<string, string>>(form?.addressErrors ?? {});
+	// Follows the saved/submitted value, but the checkbox can change it.
+	let hasShipping = $derived(addressValues.hasShipping);
 
 	// The repairer form (#30): what was submitted after an error, else what's saved.
 	const repairer = $derived(
@@ -89,6 +109,54 @@
 	{#if repairerErrors[field]}
 		<p class="mt-1 text-sm text-red-400">{repairerErrors[field]}</p>
 	{/if}
+{/snippet}
+
+{#snippet addressFields(
+	prefix: '' | 'shipping',
+	street: string,
+	houseNumber: string,
+	plz: string,
+	city: string
+)}
+	{@const name = (field: string) =>
+		prefix ? `${prefix}${field[0].toUpperCase()}${field.slice(1)}` : field}
+	<div class="grid gap-4 sm:grid-cols-[1fr_7rem]">
+		<label class="block">
+			<span class="text-sm font-medium">Straße</span>
+			<input
+				name={name('street')}
+				maxlength="100"
+				autocomplete={prefix ? 'shipping address-line1' : 'address-line1'}
+				value={street}
+				class="mt-1 w-full rounded-md border-edge"
+			/>
+			{#if addressErrors[name('street')]}
+				<p class="mt-1 text-sm text-red-400">{addressErrors[name('street')]}</p>
+			{/if}
+		</label>
+		<label class="block">
+			<span class="text-sm font-medium">Hausnr.</span>
+			<input
+				name={name('houseNumber')}
+				maxlength="10"
+				value={houseNumber}
+				class="mt-1 w-full rounded-md border-edge"
+			/>
+			{#if addressErrors[name('houseNumber')]}
+				<p class="mt-1 text-sm text-red-400">{addressErrors[name('houseNumber')]}</p>
+			{/if}
+		</label>
+	</div>
+	<div class="grid gap-4 sm:grid-cols-[8rem_1fr]">
+		<PlzCityFields
+			{plz}
+			{city}
+			plzName={name('plz')}
+			cityName={name('city')}
+			plzError={addressErrors[name('plz')]}
+			cityError={addressErrors[name('city')]}
+		/>
+	</div>
 {/snippet}
 
 {#snippet error(field: string)}
@@ -222,6 +290,72 @@
 			{/if}
 		</div>
 	</form>
+	<form
+		id="adresse"
+		method="post"
+		action="?/address"
+		use:enhance={() =>
+			({ update }) =>
+				update({ reset: false })}
+		class="scroll-mt-24 space-y-5 rounded-xl bg-surface p-6"
+	>
+		<div class="flex items-start gap-3">
+			<House size={22} weight="duotone" class="mt-0.5 shrink-0 text-emerald-400" />
+			<div>
+				<h2 class="font-semibold">Adresse</h2>
+				<p class="mt-1 flex items-start gap-1.5 text-sm text-neutral-400">
+					<LockSimple size={14} weight="bold" class="mt-0.5 shrink-0" />
+					Privat. Nur wer mit dir einen bezahlten Auftrag hat, sieht sie, und nur wenn die Übergabe sie
+					braucht (Versand, Abgabe, Vor-Ort-Service). Nie auf öffentlichen Seiten.
+				</p>
+			</div>
+		</div>
+
+		{@render addressFields(
+			'',
+			addressValues.street,
+			addressValues.houseNumber,
+			addressValues.plz,
+			addressValues.city
+		)}
+
+		<label class="flex items-center gap-2 text-sm">
+			<input
+				type="checkbox"
+				name="hasShipping"
+				bind:checked={hasShipping}
+				class="rounded border-edge"
+			/>
+			Abweichende Versandadresse (z. B. Arbeit oder Packstation)
+		</label>
+		{#if hasShipping}
+			<div class="space-y-4 border-l-2 border-edge pl-4">
+				<p class="text-xs text-neutral-400">
+					Wird bei Versand-Aufträgen statt der Adresse oben gezeigt. Für Vor-Ort-Service und Abgabe
+					gilt immer die Adresse oben.
+				</p>
+				{@render addressFields(
+					'shipping',
+					addressValues.shippingStreet,
+					addressValues.shippingHouseNumber,
+					addressValues.shippingPlz,
+					addressValues.shippingCity
+				)}
+			</div>
+		{/if}
+
+		<div class="flex items-center gap-4">
+			<button
+				class="rounded-md bg-emerald-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-emerald-300"
+			>
+				Speichern
+			</button>
+			{#if form && 'saved' in form && form.saved === 'address'}
+				<span class="text-sm text-emerald-400">Gespeichert.</span>
+			{/if}
+		</div>
+	</form>
+
 	<form
 		method="post"
 		action="?/repairer"

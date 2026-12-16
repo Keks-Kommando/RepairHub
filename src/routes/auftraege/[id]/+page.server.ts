@@ -19,6 +19,8 @@ import { fieldErrors } from '#lib/schemas/form.ts';
 import { reviewSchema } from '#lib/schemas/review.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
 import { limitUser } from '#lib/server/rate-limit.ts';
+import { ADDRESS_VISIBLE_STATUSES, addressCardsFor, ownAddressNeeded } from '#lib/address.ts';
+import { getAddressesOf } from '#lib/server/addresses.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = event.locals.user;
@@ -45,6 +47,26 @@ export const load: PageServerLoad = async (event) => {
 
 	const reviews = await getOrderReviews(order.order.id, user.id, order.order.completedAt);
 	const o = order.order;
+	const role = o.customerId === user.id ? ('customer' as const) : ('repairer' as const);
+
+	// #17, #45: only from payment on, and only the address this handover needs. Nothing is
+	// read from user_address before that.
+	let addressCards: ReturnType<typeof addressCardsFor> = [];
+	let ownAddressMissing = false;
+	if (ADDRESS_VISIBLE_STATUSES.includes(o.status)) {
+		const saved = await getAddressesOf([o.customerId, o.repairerId]);
+		const empty = { main: null, shipping: null };
+		addressCards = addressCardsFor({
+			mode: o.handoverMode,
+			status: o.status,
+			viewer: role,
+			customer: saved.get(o.customerId) ?? empty,
+			repairer: saved.get(o.repairerId) ?? empty
+		});
+		const own = saved.get(user.id) ?? empty;
+		const needed = ownAddressNeeded(o.handoverMode, role);
+		ownAddressMissing = needed !== null && !own.main && !(needed === 'parcel' && own.shipping);
+	}
 	return {
 		...order,
 		// Payment state for the price box, without handing Stripe IDs to the browser.
@@ -64,7 +86,9 @@ export const load: PageServerLoad = async (event) => {
 		},
 		paymentNotice: event.url.searchParams.get('zahlung'),
 		reviews,
-		role: order.order.customerId === user.id ? 'customer' : 'repairer'
+		addressCards,
+		ownAddressMissing,
+		role
 	} as const;
 };
 

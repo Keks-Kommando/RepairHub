@@ -34,6 +34,7 @@ import {
 	requestImage,
 	session,
 	user,
+	userAddress,
 	userAvatar
 } from '#lib/server/db/schema.ts';
 import { isTestRequest } from '#lib/server/test-data.ts';
@@ -329,6 +330,8 @@ export async function wipeUser(
 			await tx.delete(account).where(eq(account.userId, userId));
 			await tx.delete(session).where(eq(session.userId, userId));
 			await tx.delete(userAvatar).where(eq(userAvatar.userId, userId));
+			// Private addresses (#17, #45) go completely; open orders then show "no address".
+			await tx.delete(userAddress).where(eq(userAddress.userId, userId));
 			// The public repairer page (#31) goes, and with it the business details.
 			await tx
 				.update(repairerProfile)

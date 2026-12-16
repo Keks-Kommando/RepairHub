@@ -525,3 +525,24 @@ export const rateLimit = pgTable(
 		index('rate_limit_window_idx').on(t.windowStart)
 	]
 );
+
+/**
+ * Private addresses (#17, #45), in their own table on purpose: Better Auth loads every `user`
+ * column into the session user, and that ends up in page data. Only the address card on a paid
+ * order and the owner's /profil read this table.
+ */
+export const userAddress = pgTable('user_address', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	street: text('street'),
+	houseNumber: text('house_number'),
+	plz: text('plz'),
+	city: text('city'),
+	// Separate address for parcels (e.g. work or a Packstation); null = use the one above.
+	shippingStreet: text('shipping_street'),
+	shippingHouseNumber: text('shipping_house_number'),
+	shippingPlz: text('shipping_plz'),
+	shippingCity: text('shipping_city'),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});

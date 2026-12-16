@@ -23,6 +23,8 @@
 
 	const button = 'rounded-md px-3 py-2 text-sm font-semibold';
 	const primary = `${button} bg-emerald-400 text-neutral-950 hover:bg-emerald-300`;
+	import MapPin from 'phosphor-svelte/lib/MapPin';
+	import LockSimple from 'phosphor-svelte/lib/LockSimple';
 </script>
 
 <svelte:head><title>Auftrag: {data.requestTitle} – RepairHub</title></svelte:head>
@@ -104,6 +106,48 @@
 				{/if}
 			</div>
 		</section>
+
+		{#if data.addressCards.length || data.ownAddressMissing}
+			<section class="rounded-xl bg-surface p-6 text-sm">
+				<h2 class="mb-1 flex items-center gap-2 text-lg font-semibold">
+					<MapPin size={20} weight="duotone" class="text-emerald-400" />
+					Adresse für die Übergabe
+				</h2>
+				<p class="mb-4 flex items-center gap-1.5 text-xs text-neutral-400">
+					<LockSimple size={12} weight="bold" />
+					Nur für diesen Auftrag sichtbar, bis er abgeschlossen ist. Bitte nicht weitergeben.
+				</p>
+				{#each data.addressCards as card (card.of)}
+					{@const name = card.of === 'customer' ? data.customerName : data.repairerName}
+					<div class="rounded-lg bg-raised p-4">
+						<p class="text-neutral-400">{card.purpose}</p>
+						{#if card.address}
+							<address class="mt-2 leading-relaxed not-italic">
+								<span class="font-semibold">{name}</span><br />
+								{card.address.street}
+								{card.address.houseNumber}<br />
+								{card.address.plz}
+								{card.address.city}
+							</address>
+							{#if card.kind === 'shipping'}
+								<p class="mt-2 text-xs text-neutral-400">Abweichende Versandadresse</p>
+							{/if}
+						{:else}
+							<p class="mt-2 text-amber-300">
+								{name} hat noch keine Adresse hinterlegt. Frag am besten im Chat nach.
+							</p>
+						{/if}
+					</div>
+				{/each}
+				{#if data.ownAddressMissing}
+					<p class="mt-4 rounded-lg bg-amber-400/10 p-3 text-amber-300">
+						Deine Adresse fehlt noch, {isCustomer ? data.repairerName : data.customerName} braucht sie
+						für die Übergabe.
+						<a href="/profil#adresse" class="font-semibold underline">Im Profil eintragen</a>
+					</p>
+				{/if}
+			</section>
+		{/if}
 
 		<section class="rounded-xl bg-surface p-6">
 			<h2 class="mb-3 text-lg font-semibold">Nächster Schritt</h2>
