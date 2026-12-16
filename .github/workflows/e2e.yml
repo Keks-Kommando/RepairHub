@@ -1,0 +1,54 @@
+name: E2E
+
+# Playwright end-to-end tests (#58). A separate workflow so the fast CI checks stay fast.
+# The app runs against its own Postgres service; Stripe, email and Google are off, storage is
+# a local fake (e2e/fake-storage.mjs). No secrets are needed or used.
+
+on:
+  pull_request:
+  push:
+    branches: [testing]
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: repairhub
+          POSTGRES_PASSWORD: repairhub
+          POSTGRES_DB: repairhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U repairhub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DB_SERVER: postgres://repairhub:repairhub@localhost:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

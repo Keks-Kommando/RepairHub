@@ -24,10 +24,12 @@
 		"db:studio": "node --env-file-if-exists=.env ./node_modules/drizzle-kit/bin.cjs studio",
 		"admin:grant": "node --env-file-if-exists=.env scripts/make-admin.js",
 		"storage:setup": "node --env-file-if-exists=.env scripts/setup-storage.js",
-		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes"
+		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",
+		"test:e2e": "playwright test"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
+		"@playwright/test": "^1.66.0",
 		"@sveltejs/adapter-vercel": "^7.0.0",
 		"@sveltejs/kit": "^3.0.0",
 		"@sveltejs/vite-plugin-svelte": "^7.2.0",

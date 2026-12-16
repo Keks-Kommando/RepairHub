@@ -27,3 +27,8 @@ graphify-out/
 
 # Projektunterlagen (Businessplan, Kontaktdaten)
 docs/
+
+# Playwright (#58)
+/test-results/
+/playwright-report/
+/blob-report/
