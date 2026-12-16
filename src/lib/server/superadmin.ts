@@ -26,6 +26,7 @@ import {
 	conversation,
 	message,
 	messageImage,
+	notification,
 	order,
 	orderEvent,
 	quote,
@@ -310,73 +311,16 @@ export async function wipeUser(
 			// account) goes with the user through ON DELETE CASCADE.
 			await tx.delete(user).where(eq(user.id, userId));
 		} else {
-			const withoutOrder = sql`not exists (select 1 from ${order} o where o.request_id = ${repairRequest.id})`;
-			const deletable = tx
-				.select({ id: repairRequest.id })
-				.from(repairRequest)
-				.where(and(eq(repairRequest.customerId, userId), withoutOrder));
-			photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, deletable));
-			// Chats on their deleted requests go too; other chats stay (anonymised, shared data).
-			chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, deletable));
-			await tx.delete(repairRequest).where(and(eq(repairRequest.customerId, userId), withoutOrder));
-			await tx
-				.delete(quote)
-				.where(
-					and(
-						eq(quote.repairerId, userId),
-						sql`not exists (select 1 from ${order} o where o.quote_id = ${quote.id})`
-					)
-				);
-			await tx.delete(account).where(eq(account.userId, userId));
-			await tx.delete(session).where(eq(session.userId, userId));
-			await tx.delete(userAvatar).where(eq(userAvatar.userId, userId));
-			// Private addresses (#17, #45) go completely; open orders then show "no address".
-			await tx.delete(userAddress).where(eq(userAddress.userId, userId));
-			// The public repairer page (#31) goes, and with it the business details.
-			await tx
-				.update(repairerProfile)
-				.set({
-					enabled: false,
-					companyName: null,
-					vatId: null,
-					description: null,
-					categoryIds: [],
-					serviceRadiusKm: null,
-					handoverModes: []
-				})
-				.where(eq(repairerProfile.userId, userId));
-			await tx
-				.update(user)
-				.set({
-					name: 'Gelöschter Nutzer',
-					email: `geloescht-${userId}@repairhub.invalid`,
-					emailVerified: false,
-					image: null,
-					bio: null,
-					plz: null,
-					city: null,
-					isAdmin: false,
-					mustChangePassword: false,
-					deletedAt: new Date()
-				})
-				.where(eq(user.id, userId));
+			({ photoPaths, chatPaths } = await anonymiseInTx(tx, userId));
 		}
 	});
 
 	await deletePhotos(photoPaths);
 	await deleteChatImages(chatPaths);
-	let stripeNote = '';
-	if (closeStripeAccount && target.payout?.stripeAccountId && stripeEnabled) {
-		const accountId = target.payout.stripeAccountId;
-		try {
-			await callStripe((s) =>
-				s.v2.core.accounts.close(accountId, { applied_configurations: ['recipient'] })
-			);
-			stripeNote = 'Stripe-Konto geschlossen';
-		} catch {
-			stripeNote = 'Stripe-Konto konnte nicht geschlossen werden';
-		}
-	}
+	const stripeNote =
+		closeStripeAccount && target.payout?.stripeAccountId
+			? await closePayoutAccount(target.payout.stripeAccountId)
+			: '';
 	await logAction(
 		actorId,
 		mode === 'all' ? 'Nutzer komplett gelöscht' : 'Nutzer anonymisiert',
@@ -384,6 +328,96 @@ export async function wipeUser(
 		stripeNote ? { stripe: stripeNote } : undefined
 	);
 	return stripeNote;
+}
+
+/** Closes a repairer's Stripe connected account (sandbox); returns a note for the log. */
+export async function closePayoutAccount(accountId: string): Promise<string> {
+	if (!stripeEnabled) return '';
+	try {
+		await callStripe((s) =>
+			s.v2.core.accounts.close(accountId, { applied_configurations: ['recipient'] })
+		);
+		return 'Stripe-Konto geschlossen';
+	} catch {
+		return 'Stripe-Konto konnte nicht geschlossen werden';
+	}
+}
+
+/**
+ * The `anonymise` wipe (also used when users delete their own account, #16): their own
+ * requests and quotes without orders go, with photos and chats on them; orders, chats and
+ * reviews with others stay, shown as "Gelöschter Nutzer". Login, sessions, avatar, address,
+ * notifications and the images they sent in the remaining chats go too. Returns the storage
+ * paths to delete after the commit.
+ */
+export async function anonymiseInTx(tx: Tx, userId: string) {
+	const withoutOrder = sql`not exists (select 1 from ${order} o where o.request_id = ${repairRequest.id})`;
+	const deletable = tx
+		.select({ id: repairRequest.id })
+		.from(repairRequest)
+		.where(and(eq(repairRequest.customerId, userId), withoutOrder));
+	const photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, deletable));
+	// Chats on their deleted requests go too; other chats stay (anonymised, shared data).
+	let chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, deletable));
+	await tx.delete(repairRequest).where(and(eq(repairRequest.customerId, userId), withoutOrder));
+	await tx
+		.delete(quote)
+		.where(
+			and(
+				eq(quote.repairerId, userId),
+				sql`not exists (select 1 from ${order} o where o.quote_id = ${quote.id})`
+			)
+		);
+	await tx.delete(account).where(eq(account.userId, userId));
+	await tx.delete(session).where(eq(session.userId, userId));
+	await tx.delete(userAvatar).where(eq(userAvatar.userId, userId));
+	// Private addresses (#17, #45) go completely; open orders then show "no address".
+	await tx.delete(userAddress).where(eq(userAddress.userId, userId));
+	// The public repairer page (#31) goes, and with it the business details.
+	await tx
+		.update(repairerProfile)
+		.set({
+			enabled: false,
+			companyName: null,
+			vatId: null,
+			description: null,
+			categoryIds: [],
+			serviceRadiusKm: null,
+			handoverModes: []
+		})
+		.where(eq(repairerProfile.userId, userId));
+	await tx
+		.update(user)
+		.set({
+			name: 'Gelöschter Nutzer',
+			email: `geloescht-${userId}@repairhub.invalid`,
+			emailVerified: false,
+			image: null,
+			bio: null,
+			plz: null,
+			city: null,
+			isAdmin: false,
+			mustChangePassword: false,
+			deletedAt: new Date()
+		})
+		.where(eq(user.id, userId));
+	// Images they sent in chats that stay: personal data, the text stays for the other side.
+	const sentImages = await tx
+		.select({ id: messageImage.id, path: messageImage.storagePath })
+		.from(messageImage)
+		.innerJoin(message, eq(messageImage.messageId, message.id))
+		.where(eq(message.senderId, userId));
+	if (sentImages.length) {
+		await tx.delete(messageImage).where(
+			inArray(
+				messageImage.id,
+				sentImages.map((i) => i.id)
+			)
+		);
+		chatPaths = [...chatPaths, ...sentImages.map((i) => i.path)];
+	}
+	await tx.delete(notification).where(eq(notification.userId, userId));
+	return { photoPaths, chatPaths: [...new Set(chatPaths)] };
 }
 
 // ---------------------------------------------------------------------------

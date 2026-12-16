@@ -160,3 +160,19 @@ export async function deleteStorageObjects(bucket: string, paths: string[]): Pro
 	if (!res.ok) throw new Error(`Storage delete failed: ${res.status} ${await res.text()}`);
 	return ((await res.json()) as unknown[]).length;
 }
+
+/** Signed links for many chat images at once (data export, #16), valid for `seconds`. */
+export async function chatImageSignedUrls(paths: string[], seconds: number) {
+	if (!paths.length) return new Map<string, string>();
+	const { base, headers } = config();
+	const res = await fetch(`${base}/object/sign/${CHAT_BUCKET}`, {
+		method: 'POST',
+		headers: { ...headers, 'Content-Type': 'application/json' },
+		body: JSON.stringify({ expiresIn: seconds, paths })
+	});
+	if (!res.ok) throw new Error(`Storage sign failed: ${res.status} ${await res.text()}`);
+	const signed = (await res.json()) as { path: string; signedURL: string | null }[];
+	return new Map(
+		signed.filter((s) => s.signedURL).map((s) => [s.path, `${base}${s.signedURL}`] as const)
+	);
+}

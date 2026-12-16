@@ -8,13 +8,24 @@ import { auth } from '#lib/server/auth.ts';
 import { getOwnProfile, updateNotificationPrefs } from '#lib/server/profiles.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
 import { limitUser, RateLimitError } from '#lib/server/rate-limit.ts';
+import { DELETE_WORD, isDeleteConfirmed } from '#lib/account.ts';
+import { deleteOwnAccount, openOrdersOf } from '#lib/server/account.ts';
+import { DomainError } from '#lib/server/errors.ts';
+import { onAccountDeleted } from '#lib/server/mail-hooks.ts';
+import { isSuperAdmin } from '#lib/server/superadmin.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = event.locals.user;
 	if (!user) return redirect(302, loginUrl(event.url));
 	const profile = await getOwnProfile(user.id);
 	if (!profile) error(404, 'Nicht gefunden');
-	return { email: profile.email, notificationPrefs: profile.notificationPrefs };
+	return {
+		email: profile.email,
+		notificationPrefs: profile.notificationPrefs,
+		// #16: orders that block deleting the account.
+		openOrders: await openOrdersOf(user.id),
+		canDelete: !isSuperAdmin(event.locals)
+	};
 };
 
 function authErrorMessage(e: unknown): string {
@@ -25,6 +36,47 @@ function authErrorMessage(e: unknown): string {
 }
 
 export const actions: Actions = {
+	/** #16: delete the own account (anonymised), after password and typing LÖSCHEN. */
+	deleteAccount: async (event) => {
+		const user = event.locals.user;
+		if (!user) return redirect(302, loginUrl(event.url));
+		if (isSuperAdmin(event.locals) || event.locals.impersonator) {
+			return fail(403, {
+				form: 'delete',
+				message: 'Dieses Konto kann hier nicht gelöscht werden.'
+			});
+		}
+		const form = await event.request.formData();
+		const password = form.get('password')?.toString() ?? '';
+		if (!isDeleteConfirmed(form.get('confirm')?.toString())) {
+			return fail(400, { form: 'delete', message: `Bitte tippe ${DELETE_WORD} zur Bestätigung.` });
+		}
+		try {
+			await limitUser(event, 'password');
+			await auth.api.verifyPassword({ body: { password }, headers: event.request.headers });
+		} catch (e) {
+			if (e instanceof RateLimitError) return fail(429, { form: 'delete', message: e.message });
+			if (e instanceof APIError) {
+				return fail(400, { form: 'delete', message: 'Das Passwort ist falsch.' });
+			}
+			throw e;
+		}
+
+		const contact = { email: user.email, name: user.name };
+		try {
+			await deleteOwnAccount(user.id);
+		} catch (e) {
+			if (e instanceof DomainError) return fail(409, { form: 'delete', message: e.message });
+			throw e;
+		}
+		await onAccountDeleted(contact);
+		// The sessions are gone; drop the cookies too.
+		for (const { name } of event.cookies.getAll()) {
+			if (name.includes('better-auth')) event.cookies.delete(name, { path: '/' });
+		}
+		return redirect(303, '/auf-wiedersehen');
+	},
+
 	email: async (event) => {
 		const user = event.locals.user;
 		if (!user) return redirect(302, loginUrl(event.url));

@@ -27,6 +27,8 @@ export const RATE_LIMITS = {
 	conversation: { max: 20, windowSeconds: HOUR },
 	/** Reviews per user (one per order anyway; this stops scripted bursts). */
 	review: { max: 10, windowSeconds: HOUR },
+	/** Data exports (#16) per user. */
+	export: { max: 3, windowSeconds: 24 * HOUR },
 	/** Reports ("Melden", #52) per user. */
 	report: { max: 10, windowSeconds: HOUR },
 	/** Better Auth's own HTTP endpoints, which the app doesn't use itself: per IP, every call. */

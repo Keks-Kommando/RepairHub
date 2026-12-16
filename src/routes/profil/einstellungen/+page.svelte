@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { isDeleteConfirmed } from '#lib/account.ts';
 	import { emailNotificationLabels, emailNotificationTypes } from '#lib/notifications.ts';
+	import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -9,6 +11,7 @@
 	const saved = $derived(form && 'saved' in form ? form.saved : null);
 	const keepValues = () => (opts: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 		opts.update({ reset: false });
+	let deleteWord = $state('');
 </script>
 
 <svelte:head><title>Einstellungen – RepairHub</title></svelte:head>
@@ -151,4 +154,82 @@
 			{@render savedNote('notifications', 'Gespeichert.')}
 		</div>
 	</form>
+
+	<section class="space-y-4 rounded-xl bg-surface p-6">
+		<div>
+			<h2 class="font-semibold">Meine Daten exportieren</h2>
+			<p class="text-sm text-neutral-300">
+				Alles, was wir über dich speichern, als JSON-Datei: Profil, Adresse, Anfragen mit Fotos,
+				Angebote, Aufträge, Nachrichten, Bewertungen, Benachrichtigungen und Meldungen. Andere
+				Personen erscheinen darin nur mit Namen. Bis zu 3 Exporte pro Tag.
+			</p>
+		</div>
+		<form method="post" action="/profil/einstellungen/export">
+			<button
+				class="inline-flex items-center gap-2 rounded-md bg-neutral-800 px-3 py-2 font-semibold hover:bg-neutral-700"
+			>
+				<DownloadSimple size={18} /> Daten herunterladen
+			</button>
+		</form>
+	</section>
+
+	{#if data.canDelete}
+		<section class="space-y-4 rounded-xl bg-surface p-6 ring-1 ring-red-400/30" id="konto-loeschen">
+			<div>
+				<h2 class="font-semibold text-red-300">Konto löschen</h2>
+				<p class="text-sm text-neutral-300">
+					Deine Anfragen, Angebote, Fotos, Chat-Bilder, Adresse und Anmeldedaten werden gelöscht,
+					ein Auszahlungskonto bei Stripe wird geschlossen. Abgeschlossene Aufträge, Nachrichten und
+					Bewertungen bleiben für die andere Seite und die Buchhaltung erhalten, aber als
+					„Gelöschter Nutzer“. Das lässt sich nicht rückgängig machen.
+				</p>
+			</div>
+			{#if data.openOrders.length}
+				<div class="rounded-md bg-amber-400/10 p-4 text-sm text-amber-200">
+					<p class="font-medium">Noch nicht möglich: du hast laufende Aufträge.</p>
+					<p class="mt-1 text-amber-200/80">
+						Bezahlte Aufträge brauchen dich, bis sie abgeschlossen sind, sonst bleibt die andere
+						Seite ohne Ansprechpartner (und ohne Geld oder Gerät).
+					</p>
+					<ul class="mt-2 list-inside list-disc">
+						{#each data.openOrders as o (o.id)}
+							<li><a href="/auftraege/{o.id}" class="underline">{o.title}</a></li>
+						{/each}
+					</ul>
+				</div>
+			{:else}
+				<form method="post" action="?/deleteAccount" use:enhance class="space-y-3">
+					<label class="block text-sm">
+						<span class="text-neutral-300">Passwort</span>
+						<input
+							type="password"
+							name="password"
+							required
+							autocomplete="current-password"
+							class="mt-1 w-full rounded-md border-edge"
+						/>
+					</label>
+					<label class="block text-sm">
+						<span class="text-neutral-300">Zur Bestätigung <strong>LÖSCHEN</strong> eintippen</span>
+						<input
+							name="confirm"
+							required
+							autocomplete="off"
+							bind:value={deleteWord}
+							class="mt-1 w-full rounded-md border-edge"
+						/>
+					</label>
+					{#if form && 'form' in form && form.form === 'delete'}
+						<p class="text-sm text-red-300">{form.message}</p>
+					{/if}
+					<button
+						disabled={!isDeleteConfirmed(deleteWord)}
+						class="rounded-md bg-red-500 px-3 py-2 font-semibold text-white hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+					>
+						Konto endgültig löschen
+					</button>
+				</form>
+			{/if}
+		</section>
+	{/if}
 </div>
