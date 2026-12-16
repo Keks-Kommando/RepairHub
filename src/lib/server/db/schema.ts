@@ -33,7 +33,7 @@ export const quoteStatus = pgEnum('quote_status', [
 	'expired'
 ]);
 
-// Full lifecycle from Technical.md 3.6. `disputed` and `refunded` are unused until disputes (#53) exist.
+// Full lifecycle from Technical.md 3.6. `disputed` and `refunded` come from disputes (#53).
 export const orderStatus = pgEnum('order_status', [
 	'awaiting_payment',
 	'paid',
@@ -416,7 +416,10 @@ export const notificationType = pgEnum('notification_type', [
 	'new_review',
 	'payout_sent',
 	'auto_confirm_reminder',
-	'report_resolved'
+	'report_resolved',
+	'dispute_opened',
+	'dispute_statement',
+	'dispute_resolved'
 ]);
 
 // In-app notifications (#41). Title and body are written in German when the event happens, so a
@@ -584,4 +587,68 @@ export const report = pgTable(
 			.on(t.targetType, t.targetId)
 			.where(sql`${t.status} = 'open' and ${t.reporterId} is null`)
 	]
+);
+
+// Disputes (#53): the customer reports a problem with a paid order. The order goes to
+// `disputed`, which stops the auto-confirm and the payout until an admin decides.
+export const disputeReason = pgEnum('dispute_reason', [
+	'not_repaired',
+	'damaged',
+	'not_returned',
+	'not_as_agreed',
+	'other'
+]);
+export const disputeStatus = pgEnum('dispute_status', ['open', 'resolved']);
+export const disputeDecision = pgEnum('dispute_decision', [
+	'full_refund',
+	'partial_refund',
+	'split',
+	'payout'
+]);
+
+export const dispute = pgTable(
+	'dispute',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		orderId: uuid('order_id')
+			.notNull()
+			.references(() => order.id, { onDelete: 'cascade' }),
+		openedBy: text('opened_by').references(() => user.id, { onDelete: 'set null' }),
+		reason: disputeReason('reason').notNull(),
+		details: text('details').notNull(),
+		status: disputeStatus('status').notNull().default('open'),
+		// The order's status before the dispute, for the record.
+		previousStatus: orderStatus('previous_status').notNull(),
+		decision: disputeDecision('decision'),
+		// The settlement (adds up to the order price). The order's own money columns keep the
+		// original split; payouts of a decided dispute use `payout_cents` from here.
+		refundCents: integer('refund_cents'),
+		payoutCents: integer('payout_cents'),
+		commissionCents: integer('commission_cents'),
+		decisionNote: text('decision_note'),
+		decidedBy: text('decided_by').references(() => user.id, { onDelete: 'set null' }),
+		decidedAt: timestamp('decided_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(t) => [
+		// One dispute per order.
+		uniqueIndex('dispute_order_idx').on(t.orderId),
+		index('dispute_status_idx').on(t.status, t.createdAt)
+	]
+);
+
+export const disputeStatement = pgTable(
+	'dispute_statement',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		disputeId: uuid('dispute_id')
+			.notNull()
+			.references(() => dispute.id, { onDelete: 'cascade' }),
+		authorId: text('author_id').references(() => user.id, { onDelete: 'set null' }),
+		// 'customer' | 'repairer' | 'admin', fixed when written.
+		authorRole: text('author_role').notNull(),
+		body: text('body').notNull(),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(t) => [index('dispute_statement_dispute_idx').on(t.disputeId, t.createdAt)]
 );

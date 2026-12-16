@@ -21,6 +21,8 @@ import { loginUrl } from '#lib/server/redirect.ts';
 import { limitUser } from '#lib/server/rate-limit.ts';
 import { ADDRESS_VISIBLE_STATUSES, addressCardsFor, ownAddressNeeded } from '#lib/address.ts';
 import { getAddressesOf } from '#lib/server/addresses.ts';
+import { DISPUTABLE_STATUSES, openDisputeSchema, statementSchema } from '#lib/disputes.ts';
+import { addStatement, getDisputeForOrder, openDispute } from '#lib/server/disputes.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = event.locals.user;
@@ -45,7 +47,10 @@ export const load: PageServerLoad = async (event) => {
 		}
 	}
 
-	const reviews = await getOrderReviews(order.order.id, user.id, order.order.completedAt);
+	const [reviews, dispute] = await Promise.all([
+		getOrderReviews(order.order.id, user.id, order.order.completedAt),
+		getDisputeForOrder(order.order.id)
+	]);
 	const o = order.order;
 	const role = o.customerId === user.id ? ('customer' as const) : ('repairer' as const);
 
@@ -88,6 +93,8 @@ export const load: PageServerLoad = async (event) => {
 		reviews,
 		addressCards,
 		ownAddressMissing,
+		dispute,
+		canDispute: role === 'customer' && !dispute && DISPUTABLE_STATUSES.includes(o.status),
 		role
 	} as const;
 };
@@ -113,6 +120,46 @@ async function run(
 }
 
 export const actions: Actions = {
+	/** #53: the customer reports a problem; the order goes to `disputed`. */
+	dispute: async (event) => {
+		const user = event.locals.user;
+		if (!user) return redirect(302, loginUrl(event.url));
+		const form = await event.request.formData();
+		const raw = {
+			reason: form.get('reason')?.toString() ?? '',
+			details: form.get('details')?.toString() ?? ''
+		};
+		const parsed = openDisputeSchema.safeParse(raw);
+		if (!parsed.success) {
+			return fail(400, { disputeValues: raw, disputeErrors: fieldErrors(parsed.error) });
+		}
+		try {
+			await openDispute(event.params.id, user.id, parsed.data);
+		} catch (e) {
+			return failOnDomainError(e);
+		}
+		return { disputeOpened: true };
+	},
+
+	statement: async (event) => {
+		const user = event.locals.user;
+		if (!user) return redirect(302, loginUrl(event.url));
+		const form = await event.request.formData();
+		const parsed = statementSchema.safeParse({ body: form.get('body')?.toString() ?? '' });
+		if (!parsed.success) {
+			return fail(400, { statementErrors: fieldErrors(parsed.error) });
+		}
+		const dispute = await getDisputeForOrder(event.params.id);
+		if (!dispute) return fail(404, { message: 'Streitfall nicht gefunden.' });
+		try {
+			await limitUser(event, 'message');
+			await addStatement(dispute.id, { id: user.id, isAdmin: user.isAdmin }, parsed.data.body);
+		} catch (e) {
+			return failOnDomainError(e);
+		}
+		return { statementSaved: true };
+	},
+
 	start: (event) => run(event, (id, userId) => markInProgress(id, userId)),
 	repaired: (event) =>
 		run(event, (id, userId, f) => markRepaired(id, userId, textField(f, 'returnTracking', 100))),

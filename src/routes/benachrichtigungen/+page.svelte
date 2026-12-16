@@ -5,6 +5,8 @@
 	import ArrowCounterClockwise from 'phosphor-svelte/lib/ArrowCounterClockwise';
 	import Bell from 'phosphor-svelte/lib/Bell';
 	import Flag from 'phosphor-svelte/lib/Flag';
+	import Scales from 'phosphor-svelte/lib/Scales';
+	import Warning from 'phosphor-svelte/lib/Warning';
 	import ChatCircleText from 'phosphor-svelte/lib/ChatCircleText';
 	import CheckCircle from 'phosphor-svelte/lib/CheckCircle';
 	import Checks from 'phosphor-svelte/lib/Checks';
@@ -34,7 +36,10 @@
 		new_review: Star,
 		payout_sent: Money,
 		auto_confirm_reminder: Clock,
-		report_resolved: Flag
+		report_resolved: Flag,
+		dispute_opened: Warning,
+		dispute_statement: Warning,
+		dispute_resolved: Scales
 	};
 
 	const unreadCount = $derived(data.notifications.filter((n) => !n.readAt).length);

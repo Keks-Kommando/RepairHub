@@ -60,12 +60,23 @@ export async function expireCheckoutSession(sessionId: string) {
 	}
 }
 
-/** Full refund of a payment. Safe to repeat: Stripe returns the same refund for the same key. */
-export async function refundPayment(paymentIntentId: string) {
+/**
+ * Refunds a payment, fully or (dispute decision, #53) a part of it. Safe to repeat: Stripe
+ * returns the same refund for the same key.
+ */
+export async function refundPayment(paymentIntentId: string, amountCents?: number) {
 	const refund = await callStripe((s) =>
 		s.refunds.create(
-			{ payment_intent: paymentIntentId, reason: 'requested_by_customer' },
-			{ idempotencyKey: `refund-${paymentIntentId}` }
+			{
+				payment_intent: paymentIntentId,
+				reason: 'requested_by_customer',
+				...(amountCents ? { amount: amountCents } : {})
+			},
+			{
+				idempotencyKey: amountCents
+					? `refund-${paymentIntentId}-${amountCents}`
+					: `refund-${paymentIntentId}`
+			}
 		)
 	);
 	return refund.id;

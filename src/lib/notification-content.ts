@@ -45,6 +45,31 @@ export type NotificationEvent =
 			/** True when the admin took action, false when they saw no breach. */
 			actionTaken: boolean;
 			note?: string | null;
+	  }
+	| {
+			type: 'dispute_opened';
+			orderId: string;
+			disputeId: string;
+			requestTitle: string;
+			/** Admins get a link to the admin view. */
+			forAdmin: boolean;
+	  }
+	| {
+			type: 'dispute_statement';
+			orderId: string;
+			disputeId: string;
+			requestTitle: string;
+			authorLabel: string;
+			preview: string;
+			forAdmin: boolean;
+	  }
+	| {
+			type: 'dispute_resolved';
+			orderId: string;
+			requestTitle: string;
+			role: 'customer' | 'repairer';
+			/** What this person gets: refund for the customer, payout for the repairer. */
+			amountCents: number;
 	  };
 
 export type NotificationKind = NotificationEvent['type'];
@@ -75,7 +100,10 @@ export const emailPreferenceOf: Record<NotificationKind, EmailNotificationType |
 	new_review: null,
 	payout_sent: 'payout',
 	auto_confirm_reminder: 'autoConfirmReminder',
-	report_resolved: null
+	report_resolved: null,
+	dispute_opened: 'orderStatus',
+	dispute_statement: 'orderStatus',
+	dispute_resolved: 'orderStatus'
 };
 
 const PREVIEW_LENGTH = 120;
@@ -222,6 +250,41 @@ export function renderNotification(event: NotificationEvent): NotificationConten
 						? 'Danke! Wir haben Maßnahmen ergriffen.'
 						: 'Danke! Wir haben es geprüft und keinen Verstoß festgestellt.'),
 				href: '/benachrichtigungen'
+			};
+		case 'dispute_opened':
+			return {
+				...base,
+				title: `Problem gemeldet: ${quoted(event.requestTitle)}`,
+				body: event.forAdmin
+					? 'Ein Auftraggeber hat einen Streitfall eröffnet. Bitte prüfen und entscheiden.'
+					: 'Der Auftraggeber hat ein Problem gemeldet. Bestätigung und Auszahlung ruhen, bis RepairHub entschieden hat. Bitte schildere deine Sicht.',
+				href: event.forAdmin
+					? `/admin/streitfaelle/${event.disputeId}`
+					: `/auftraege/${event.orderId}#problem`
+			};
+		case 'dispute_statement':
+			return {
+				...base,
+				title: `${event.authorLabel} zum Problem bei ${quoted(event.requestTitle)}`,
+				body: messagePreview(event.preview),
+				href: event.forAdmin
+					? `/admin/streitfaelle/${event.disputeId}`
+					: `/auftraege/${event.orderId}#problem`,
+				groupKey: `dispute:${event.disputeId}`
+			};
+		case 'dispute_resolved':
+			return {
+				...base,
+				title: `Entscheidung zu ${quoted(event.requestTitle)}`,
+				body:
+					event.amountCents > 0
+						? event.role === 'customer'
+							? `${formatCents(event.amountCents)} werden dir erstattet. Die Begründung steht beim Auftrag.`
+							: `${formatCents(event.amountCents)} werden an dich ausgezahlt. Die Begründung steht beim Auftrag.`
+						: event.role === 'customer'
+							? 'Es gibt keine Erstattung. Die Begründung steht beim Auftrag.'
+							: 'Es gibt keine Auszahlung. Die Begründung steht beim Auftrag.',
+				href: `/auftraege/${event.orderId}#problem`
 			};
 	}
 }

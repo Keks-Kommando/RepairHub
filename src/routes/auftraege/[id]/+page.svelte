@@ -25,6 +25,26 @@
 	const primary = `${button} bg-emerald-400 text-neutral-950 hover:bg-emerald-300`;
 	import MapPin from 'phosphor-svelte/lib/MapPin';
 	import LockSimple from 'phosphor-svelte/lib/LockSimple';
+	import Warning from 'phosphor-svelte/lib/Warning';
+	import Scales from 'phosphor-svelte/lib/Scales';
+	import { disputeReasonLabels, disputeReasons, DISPUTE_TEXT_MAX } from '#lib/disputes.ts';
+
+	const roleNames = $derived<Record<string, string>>({
+		customer: 'Auftraggeber',
+		repairer: 'Reparateur',
+		admin: 'RepairHub'
+	});
+	const disputeErrors = $derived<Record<string, string>>(
+		form && 'disputeErrors' in form ? (form.disputeErrors as Record<string, string>) : {}
+	);
+	const statementErrors = $derived<Record<string, string>>(
+		form && 'statementErrors' in form ? (form.statementErrors as Record<string, string>) : {}
+	);
+	const disputeValues = $derived(
+		form && 'disputeValues' in form
+			? (form.disputeValues as { reason: string; details: string })
+			: { reason: '', details: '' }
+	);
 </script>
 
 <svelte:head><title>Auftrag: {data.requestTitle} – RepairHub</title></svelte:head>
@@ -149,6 +169,135 @@
 			</section>
 		{/if}
 
+		{#if data.dispute}
+			{@const d = data.dispute}
+			<section id="problem" class="scroll-mt-24 rounded-xl bg-surface p-6 text-sm">
+				<h2 class="mb-1 flex items-center gap-2 text-lg font-semibold">
+					{#if d.status === 'open'}
+						<Warning size={20} weight="duotone" class="text-amber-300" /> Problem gemeldet
+					{:else}
+						<Scales size={20} weight="duotone" class="text-emerald-400" /> Streitfall entschieden
+					{/if}
+				</h2>
+				<p class="text-xs text-neutral-400">
+					{d.reasonLabel} · {d.createdAt.toLocaleDateString('de-DE')}
+				</p>
+				<p class="mt-3 whitespace-pre-line text-neutral-200">{d.details}</p>
+
+				{#if d.status === 'resolved'}
+					<div class="mt-4 rounded-lg bg-raised p-4">
+						<p class="font-semibold">{d.decisionLabel}</p>
+						<dl class="mt-2 space-y-1">
+							<div class="flex justify-between">
+								<dt class="text-neutral-400">Erstattung an {data.customerName}</dt>
+								<dd>{formatCents(d.refundCents ?? 0)}</dd>
+							</div>
+							<div class="flex justify-between">
+								<dt class="text-neutral-400">Auszahlung an {data.repairerName}</dt>
+								<dd>{formatCents(d.payoutCents ?? 0)}</dd>
+							</div>
+						</dl>
+						{#if d.decisionNote}
+							<p class="mt-3 whitespace-pre-line text-neutral-300">„{d.decisionNote}“</p>
+						{/if}
+					</div>
+				{:else}
+					<p class="mt-3 rounded-lg bg-amber-400/10 p-3 text-amber-200">
+						Bestätigung und Auszahlung ruhen, bis RepairHub entschieden hat. Schreibt hier eure
+						Sicht der Dinge. Fotos schickt ihr am besten im Chat, RepairHub sieht sie dort.
+					</p>
+				{/if}
+
+				{#if d.statements.length}
+					<ol class="mt-4 space-y-3">
+						{#each d.statements as st (st.id)}
+							<li
+								class="rounded-lg p-3 {st.authorRole === 'admin'
+									? 'bg-emerald-400/10'
+									: 'bg-raised'}"
+							>
+								<div class="text-xs text-neutral-400">
+									{roleNames[st.authorRole]}{st.authorRole === 'admin'
+										? ''
+										: ` · ${st.authorName ?? 'Gelöschter Nutzer'}`}
+									· {st.createdAt.toLocaleString('de-DE', {
+										dateStyle: 'short',
+										timeStyle: 'short'
+									})}
+								</div>
+								<p class="mt-1 whitespace-pre-line">{st.body}</p>
+							</li>
+						{/each}
+					</ol>
+				{/if}
+
+				{#if d.status === 'open'}
+					<form method="post" action="?/statement" use:enhance class="mt-4 space-y-2">
+						<label class="block">
+							<span class="text-sm font-medium">Deine Stellungnahme</span>
+							<textarea
+								name="body"
+								rows="3"
+								required
+								maxlength={DISPUTE_TEXT_MAX}
+								class="mt-1 w-full rounded-md border-edge"></textarea>
+						</label>
+						{#if statementErrors.body}
+							<p class="text-red-400">{statementErrors.body}</p>
+						{/if}
+						<button class="rounded-md bg-raised px-3 py-2 font-semibold hover:bg-edge">
+							Senden
+						</button>
+					</form>
+				{/if}
+			</section>
+		{:else if data.canDispute}
+			<details
+				id="problem"
+				open={Object.keys(disputeErrors).length > 0}
+				class="scroll-mt-24 rounded-xl bg-surface p-6 text-sm"
+			>
+				<summary class="cursor-pointer font-semibold text-neutral-300 hover:text-neutral-100">
+					Problem mit dem Auftrag melden
+				</summary>
+				<p class="mt-3 text-neutral-400">
+					Klärt es am besten zuerst im Chat. Kommt ihr nicht weiter, entscheidet RepairHub. Bis
+					dahin ruhen die automatische Bestätigung und die Auszahlung.
+				</p>
+				<form method="post" action="?/dispute" use:enhance class="mt-4 space-y-4">
+					<label class="block">
+						<span class="font-medium">Grund *</span>
+						<select name="reason" required class="mt-1 w-full rounded-md border-edge">
+							<option value="" disabled selected={!disputeValues.reason}>Bitte wählen</option>
+							{#each disputeReasons as reason (reason)}
+								<option value={reason} selected={disputeValues.reason === reason}>
+									{disputeReasonLabels[reason]}
+								</option>
+							{/each}
+						</select>
+						{#if disputeErrors.reason}<p class="mt-1 text-red-400">{disputeErrors.reason}</p>{/if}
+					</label>
+					<label class="block">
+						<span class="font-medium">Was ist passiert? *</span>
+						<textarea
+							name="details"
+							rows="4"
+							required
+							minlength="20"
+							maxlength={DISPUTE_TEXT_MAX}
+							class="mt-1 w-full rounded-md border-edge">{disputeValues.details}</textarea
+						>
+						{#if disputeErrors.details}<p class="mt-1 text-red-400">{disputeErrors.details}</p>{/if}
+					</label>
+					<button
+						class="rounded-md bg-amber-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-amber-300"
+					>
+						Problem melden
+					</button>
+				</form>
+			</details>
+		{/if}
+
 		<section class="rounded-xl bg-surface p-6">
 			<h2 class="mb-3 text-lg font-semibold">Nächster Schritt</h2>
 
@@ -263,6 +412,11 @@
 						{isCustomer ? 'Du bekommst' : `${data.customerName} bekommt`}
 						{formatCents(order.priceCents)} zurück.
 					{/if}
+				</p>
+			{:else if order.status === 'disputed'}
+				<p class="text-sm text-neutral-300">
+					RepairHub prüft das gemeldete Problem und entscheidet, wer wie viel bekommt.
+					<a href="#problem" class="text-emerald-400 hover:underline">Zum Streitfall</a>
 				</p>
 			{:else}
 				<p class="text-sm text-neutral-300">{orderStatusLabels[order.status]}</p>

@@ -8,6 +8,7 @@
 	import Receipt from 'phosphor-svelte/lib/Receipt';
 	import Flask from 'phosphor-svelte/lib/Flask';
 	import Flag from 'phosphor-svelte/lib/Flag';
+	import Scales from 'phosphor-svelte/lib/Scales';
 	import ClockCounterClockwise from 'phosphor-svelte/lib/ClockCounterClockwise';
 	import type { LayoutProps } from './$types';
 
@@ -18,6 +19,7 @@
 		{ href: '/admin/nutzer', label: 'Nutzer', icon: Users },
 		{ href: '/admin/kategorien', label: 'Kategorien', icon: Tag },
 		{ href: '/admin/meldungen', label: 'Meldungen', icon: Flag, count: data.openReports },
+		{ href: '/admin/streitfaelle', label: 'Streitfälle', icon: Scales, count: data.openDisputes },
 		// Super admin only (#64).
 		...(data.isSuperAdmin
 			? [

@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { db } from '#lib/server/db/index.ts';
 import {
 	conversation,
+	dispute,
 	order,
 	orderEvent,
 	quote,
@@ -535,10 +536,18 @@ export async function releasePayout(orderId: string): Promise<boolean> {
 		});
 		if (profile?.stripeStatus !== 'active' || !profile.stripeAccountId) return false;
 
+		// After a dispute (#53) the repairer gets the decided share, not the original payout.
+		const [settled] = await tx
+			.select({ payoutCents: dispute.payoutCents })
+			.from(dispute)
+			.where(and(eq(dispute.orderId, orderId), eq(dispute.status, 'resolved')));
+		const amountCents = settled ? (settled.payoutCents ?? 0) : current.payoutCents;
+		if (amountCents <= 0) return false;
+
 		const transferId = await transferPayout({
 			orderId,
 			paymentIntentId: current.stripePaymentIntentId,
-			amountCents: current.payoutCents,
+			amountCents,
 			destination: profile.stripeAccountId
 		});
 		await tx.update(order).set({ stripeTransferId: transferId }).where(eq(order.id, orderId));
@@ -547,7 +556,7 @@ export async function releasePayout(orderId: string): Promise<boolean> {
 			actorId: null,
 			fromStatus: 'completed',
 			toStatus: 'completed',
-			note: `${formatCents(current.payoutCents)} an den Reparateur ausgezahlt`
+			note: `${formatCents(amountCents)} an den Reparateur ausgezahlt`
 		});
 		const [request] = await tx
 			.select({ title: repairRequest.title })
@@ -557,7 +566,7 @@ export async function releasePayout(orderId: string): Promise<boolean> {
 			type: 'payout_sent',
 			orderId,
 			requestTitle: request?.title ?? 'Auftrag',
-			amountCents: current.payoutCents
+			amountCents
 		});
 		return true;
 	});
