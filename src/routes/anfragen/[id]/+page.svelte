@@ -78,7 +78,9 @@
 	{/if}
 {/snippet}
 
-<a href="/anfragen" class="text-sm text-emerald-400 hover:underline">← Alle Anfragen</a>
+<a href="/anfragen" class="inline-flex tap text-sm text-emerald-400 hover:underline"
+	>← Alle Anfragen</a
+>
 
 <article class="mt-4 rounded-xl bg-surface p-6">
 	<div class="flex items-center justify-between gap-2">
@@ -166,7 +168,7 @@
 			{#if request.status === 'open'}
 				<a
 					href="/anfragen/{request.id}/bearbeiten"
-					class="rounded-md bg-raised px-3 py-2 text-sm font-semibold hover:bg-edge"
+					class="inline-flex tap rounded-md bg-raised px-3 py-2 text-sm font-semibold hover:bg-edge"
 				>
 					Bearbeiten
 				</a>
@@ -263,7 +265,7 @@
 								{#if q.conversationId}
 									<a
 										href="/nachrichten/{q.conversationId}"
-										class="text-sm text-emerald-400 hover:underline"
+										class="inline-flex tap text-sm text-emerald-400 hover:underline"
 									>
 										Nachricht
 									</a>

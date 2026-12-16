@@ -172,7 +172,7 @@
 			{#each [{ href: data.repairer.enabled ? `/reparateure/${profile.id}` : `/nutzer/${profile.id}`, label: 'Öffentliches Profil', icon: Eye }, { href: '/profil/auszahlungen', label: 'Auszahlungen', icon: Wallet }, { href: '/profil/einstellungen', label: 'Einstellungen', icon: GearSix }] as link (link.href)}
 				<a
 					href={link.href}
-					class="flex items-center gap-2 rounded-md bg-raised px-3 py-2 text-sm font-semibold text-neutral-100 hover:bg-edge active:scale-[0.98]"
+					class="flex tap items-center gap-2 rounded-md bg-raised px-3 py-2 text-sm font-semibold text-neutral-100 hover:bg-edge active:scale-[0.98]"
 				>
 					<link.icon size={16} weight="bold" class="text-neutral-400" />
 					{link.label}

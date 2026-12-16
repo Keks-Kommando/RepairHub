@@ -32,7 +32,7 @@
 		<a
 			href={tab.href}
 			aria-current={data.view === tab.view ? 'page' : undefined}
-			class="rounded-md px-3 py-1.5 text-sm font-medium {data.view === tab.view
+			class="inline-flex tap rounded-md px-3 py-1.5 text-sm font-medium {data.view === tab.view
 				? 'bg-raised text-neutral-100'
 				: 'text-neutral-400 hover:text-neutral-100'}"
 		>
@@ -79,7 +79,7 @@
 							<a
 								href={r.target.href}
 								target="_blank"
-								class="text-emerald-400 hover:text-emerald-300"
+								class="inline-flex tap justify-center text-emerald-400 hover:text-emerald-300"
 								aria-label="Öffnen"
 							>
 								<ArrowSquareOut size={16} weight="bold" />

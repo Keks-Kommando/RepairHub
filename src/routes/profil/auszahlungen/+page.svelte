@@ -18,7 +18,7 @@
 <svelte:head><title>Auszahlungen – RepairHub</title></svelte:head>
 
 <div class="mx-auto max-w-2xl space-y-6">
-	<a href="/profil" class="text-sm text-emerald-400 hover:underline">← Profil</a>
+	<a href="/profil" class="inline-flex tap text-sm text-emerald-400 hover:underline">← Profil</a>
 	<h1 class="text-3xl font-semibold tracking-tight">Auszahlungen</h1>
 
 	<section class="space-y-4 rounded-xl bg-surface p-6">

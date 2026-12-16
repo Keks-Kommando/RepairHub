@@ -11,7 +11,7 @@
 	let busy = $state(false);
 	let scope = $state<'test' | 'all'>('test');
 	const card = 'rounded-xl bg-surface p-6';
-	const button = 'rounded-md px-3 py-2 text-sm font-semibold';
+	const button = 'tap inline-flex justify-center rounded-md px-3 py-2 text-sm font-semibold';
 	const others = $derived(data.users.filter((u) => u.id !== data.myId));
 </script>
 
@@ -71,7 +71,7 @@
 			</label>
 			<button
 				disabled={busy}
-				class="{button} inline-flex items-center gap-2 bg-emerald-400 text-neutral-950 hover:bg-emerald-300 disabled:opacity-60"
+				class="{button} items-center gap-2 bg-emerald-400 text-neutral-950 hover:bg-emerald-300 disabled:opacity-60"
 			>
 				<Flask size={16} weight="bold" />
 				{busy ? 'Wird erzeugt …' : 'Erzeugen'}
@@ -131,7 +131,7 @@
 			<ConfirmButton
 				label="Testkonten löschen"
 				message="Alle Testkonten mit ihren Anfragen, Angeboten und Aufträgen löschen?"
-				class="inline-block {button} bg-raised hover:bg-edge"
+				class="{button} bg-raised hover:bg-edge"
 			/>
 		</form>
 	</section>

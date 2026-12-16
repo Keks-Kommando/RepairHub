@@ -188,7 +188,9 @@
 
 <svelte:head><title>Chat mit {conversation.otherPartyName} – RepairHub</title></svelte:head>
 
-<a href="/nachrichten" class="text-sm text-emerald-400 hover:underline">← Alle Nachrichten</a>
+<a href="/nachrichten" class="inline-flex tap text-sm text-emerald-400 hover:underline"
+	>← Alle Nachrichten</a
+>
 
 <div class="mt-4 flex h-[70dvh] min-h-80 flex-col rounded-xl bg-surface">
 	<header class="flex items-center gap-3 border-b border-edge p-4">
@@ -328,7 +330,7 @@
 		{/if}
 		<div class="flex items-end gap-2">
 			<label
-				class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutral-300 hover:bg-raised hover:text-neutral-100 {attachments.length >=
+				class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutral-300 hover:bg-raised hover:text-neutral-100 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-emerald-400 pointer-coarse:size-11 {attachments.length >=
 					MAX_CHAT_IMAGES || uploading
 					? 'pointer-events-none opacity-40'
 					: ''}"
@@ -362,11 +364,11 @@
 				Senden
 			</button>
 		</div>
-	</form>
-</div>
 		<p id="composer-hint" class="mt-1 hidden text-xs text-neutral-500 pointer-fine:block">
 			Enter sendet, Shift+Enter macht eine neue Zeile.
 		</p>
+	</form>
+</div>
 
 {#if lightbox}
 	<!-- Lightbox (#40): click outside or Esc closes, arrows step through the message's images. -->

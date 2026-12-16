@@ -9,12 +9,14 @@
 
 	let { data, form }: PageProps = $props();
 	const o = $derived(data.order);
-	const button = 'rounded-md px-3 py-2 text-sm font-semibold';
+	const button = 'tap inline-flex justify-center rounded-md px-3 py-2 text-sm font-semibold';
 </script>
 
 <svelte:head><title>Auftrag: {data.title} – Admin – RepairHub</title></svelte:head>
 
-<a href="/admin/auftraege" class="text-sm text-emerald-400 hover:underline">← Alle Aufträge</a>
+<a href="/admin/auftraege" class="inline-flex tap text-sm text-emerald-400 hover:underline"
+	>← Alle Aufträge</a
+>
 
 <div class="mt-4 flex flex-wrap items-center gap-3">
 	<h1 class="text-3xl font-semibold tracking-tight">{data.title}</h1>

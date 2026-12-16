@@ -134,7 +134,10 @@
 			</section>
 
 			<div class="flex flex-col gap-2 text-sm">
-				<a href="/nutzer/{r.id}" class="font-medium text-emerald-400 hover:underline">
+				<a
+					href="/nutzer/{r.id}"
+					class="inline-flex tap font-medium text-emerald-400 hover:underline"
+				>
 					Allgemeines Profil ansehen
 				</a>
 				{#if data.isOwn}

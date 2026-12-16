@@ -82,6 +82,23 @@
 		@apply cursor-not-allowed;
 	}
 
+	/* Touch screens: controls are at least 44 × 44 px to tap (#59). Mouse layouts stay compact. */
+	@media (pointer: coarse) {
+		button,
+		summary,
+		select,
+		input:not([type='checkbox'], [type='radio'], [type='hidden']),
+		label:has(input[type='checkbox'], input[type='radio']) {
+			min-height: 2.75rem;
+		}
+		button {
+			min-width: 2.75rem;
+		}
+		summary {
+			align-content: center;
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		:root {
 			scroll-behavior: auto;
@@ -134,5 +151,14 @@
 
 	.hero-gradient {
 		@apply bg-gradient-to-r from-white to-[#9b9b9b] bg-clip-text text-transparent;
+	}
+}
+
+/* A standalone link (back links, tabs, footer) gets a 44 px tap area on touch screens (#59). */
+@utility tap {
+	@media (pointer: coarse) {
+		min-height: 2.75rem;
+		min-width: 2.75rem;
+		align-items: center;
 	}
 }

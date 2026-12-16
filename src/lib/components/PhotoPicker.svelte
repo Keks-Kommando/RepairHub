@@ -144,7 +144,7 @@
 
 	{#if free > 0}
 		<label
-			class="flex cursor-pointer items-center justify-center rounded-md border-2 border-dashed border-edge p-4 text-sm text-neutral-300 hover:border-emerald-400/60 {busy
+			class="flex cursor-pointer items-center justify-center rounded-md border-2 border-dashed border-edge p-4 text-sm text-neutral-300 hover:border-emerald-400/60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-emerald-400 {busy
 				? 'pointer-events-none opacity-60'
 				: ''}"
 		>

@@ -43,7 +43,9 @@
 
 <svelte:head><title>Streitfall – Admin – RepairHub</title></svelte:head>
 
-<a href="/admin/streitfaelle" class="text-sm text-emerald-400 hover:underline">← Streitfälle</a>
+<a href="/admin/streitfaelle" class="inline-flex tap text-sm text-emerald-400 hover:underline"
+	>← Streitfälle</a
+>
 <h1 class="mt-2 text-3xl font-semibold tracking-tight">{d.requestTitle}</h1>
 <p class="mt-1 text-neutral-400">
 	{d.customerName} (Auftraggeber) gegen {d.repairerName} (Reparateur) · {formatCents(o.priceCents)}

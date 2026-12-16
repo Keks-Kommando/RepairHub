@@ -122,7 +122,7 @@
 			class="mx-auto flex max-w-6xl items-center gap-6 rounded-xl border border-edge bg-surface/80 py-2 pr-2 pl-4 shadow-lg shadow-black/30 backdrop-blur-md"
 			aria-label="Hauptnavigation"
 		>
-			<a href="/" class="flex items-center gap-2 text-lg font-semibold tracking-tight">
+			<a href="/" class="flex tap items-center gap-2 text-lg font-semibold tracking-tight">
 				<Wrench size={20} weight="bold" class="text-emerald-400" />
 				RepairHub
 			</a>
@@ -171,7 +171,7 @@
 					<!-- Bell with unread counter (#41), on every screen size. -->
 					<a
 						href="/benachrichtigungen"
-						class="relative flex size-9 items-center justify-center rounded-md hover:bg-raised {isCurrent(
+						class="relative flex size-9 items-center justify-center rounded-md hover:bg-raised pointer-coarse:size-11 {isCurrent(
 							'/benachrichtigungen'
 						)
 							? 'bg-raised text-neutral-100'
@@ -193,7 +193,7 @@
 					</a>
 					<a
 						href="/profil"
-						class="flex items-center gap-2 rounded-md p-1 text-sm text-neutral-300 hover:bg-raised hover:text-neutral-100 sm:pr-3"
+						class="flex tap items-center gap-2 rounded-md p-1 text-sm text-neutral-300 hover:bg-raised hover:text-neutral-100 sm:pr-3"
 						title="Mein Profil"
 					>
 						<Avatar name={data.user.name} image={data.user.image} size="sm" />
@@ -333,8 +333,10 @@
 				RepairHub
 			</span>
 			<span>Schulprojekt</span>
-			<a href="/impressum" class="ml-auto hover:text-neutral-100">Impressum</a>
-			<a href="/datenschutz" class="hover:text-neutral-100">Datenschutz</a>
+			<span class="ml-auto flex gap-x-6">
+				<a href="/impressum" class="inline-flex tap hover:text-neutral-100">Impressum</a>
+				<a href="/datenschutz" class="inline-flex tap hover:text-neutral-100">Datenschutz</a>
+			</span>
 		</div>
 	</footer>
 </div>

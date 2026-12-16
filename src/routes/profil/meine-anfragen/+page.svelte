@@ -13,7 +13,10 @@
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-2">
 	<h1 class="text-3xl font-semibold tracking-tight">Meine Anfragen</h1>
-	<a href="/anfragen/neu" class="text-sm font-medium text-emerald-400 hover:underline">
+	<a
+		href="/anfragen/neu"
+		class="inline-flex tap text-sm font-medium text-emerald-400 hover:underline"
+	>
 		+ Neue Anfrage
 	</a>
 </div>
