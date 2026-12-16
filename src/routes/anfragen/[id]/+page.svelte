@@ -90,7 +90,7 @@
 		{/if}
 	</div>
 	<h1 class="mt-1 text-3xl font-semibold tracking-tight">{request.title}</h1>
-	<p class="mt-1 text-sm text-neutral-400">
+	<div class="mt-1 text-sm text-neutral-400">
 		von <a href="/nutzer/{request.customerId}" class="hover:underline">{request.customerName}</a> · {request.createdAt.toLocaleDateString(
 			'de-DE'
 		)} · {request.plz}
@@ -98,7 +98,7 @@
 		{#if !data.isOwner}
 			· <ReportButton targetType="request" targetId={request.id} />
 		{/if}
-	</p>
+	</div>
 
 	{#if photo}
 		<div class="mt-6">
