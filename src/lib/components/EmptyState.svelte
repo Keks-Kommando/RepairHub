@@ -25,7 +25,7 @@
 	{#if action}
 		<a
 			href={action.href}
-			class="mt-6 inline-flex rounded-lg bg-emerald-400 px-3 py-2 text-sm font-semibold text-neutral-950 hover:bg-emerald-300 active:scale-[0.98]"
+			class="mt-6 inline-flex tap rounded-lg bg-emerald-400 px-3 py-2 text-sm font-semibold text-neutral-950 hover:bg-emerald-300 active:scale-[0.98]"
 		>
 			{action.label}
 		</a>

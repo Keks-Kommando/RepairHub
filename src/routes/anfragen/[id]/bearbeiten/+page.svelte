@@ -24,7 +24,10 @@
 <svelte:head><title>Anfrage bearbeiten – RepairHub</title></svelte:head>
 
 <div class="mx-auto max-w-2xl">
-	<a href="/anfragen/{data.requestId}" class="text-sm text-emerald-400 hover:underline">
+	<a
+		href="/anfragen/{data.requestId}"
+		class="inline-flex tap text-sm text-emerald-400 hover:underline"
+	>
 		← Zurück zur Anfrage
 	</a>
 	<h1 class="mt-4 mb-2 text-3xl font-semibold tracking-tight">Anfrage bearbeiten</h1>

@@ -21,7 +21,7 @@
 	let hovered = $state(0);
 	const ratingWords = ['', 'Schlecht', 'Mäßig', 'Okay', 'Gut', 'Sehr gut'];
 
-	const button = 'rounded-md px-3 py-2 text-sm font-semibold';
+	const button = 'tap inline-flex justify-center rounded-md px-3 py-2 text-sm font-semibold';
 	const primary = `${button} bg-emerald-400 text-neutral-950 hover:bg-emerald-300`;
 	import MapPin from 'phosphor-svelte/lib/MapPin';
 	import LockSimple from 'phosphor-svelte/lib/LockSimple';
@@ -49,13 +49,15 @@
 
 <svelte:head><title>Auftrag: {data.requestTitle} – RepairHub</title></svelte:head>
 
-<a href="/auftraege" class="text-sm text-emerald-400 hover:underline">← Meine Aufträge</a>
+<a href="/auftraege" class="inline-flex tap text-sm text-emerald-400 hover:underline"
+	>← Meine Aufträge</a
+>
 
-<div class="mt-4 grid gap-6 lg:grid-cols-3">
+<div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-3">
 	<div class="space-y-6 lg:col-span-2">
 		<section class="rounded-xl bg-surface p-6">
 			<div class="flex flex-wrap items-start justify-between gap-2">
-				<div>
+				<div class="min-w-0">
 					<h1 class="text-3xl font-semibold tracking-tight">{data.requestTitle}</h1>
 					<p class="mt-1 text-sm text-neutral-400">
 						<a href="/anfragen/{order.requestId}" class="hover:underline">Zur Anfrage</a>
@@ -452,7 +454,7 @@
 							message={data.payment.viaStripe
 								? `Auftrag wirklich stornieren? ${formatCents(order.priceCents)} werden vollständig erstattet, und die Anfrage wird wieder geöffnet.`
 								: 'Auftrag wirklich stornieren? Die Anfrage wird danach wieder geöffnet.'}
-							class="inline-block {button} bg-red-500 text-neutral-950 hover:bg-red-400"
+							class="{button} bg-red-500 text-neutral-950 hover:bg-red-400"
 						/>
 						<p class="text-xs text-neutral-400">
 							Möglich, solange die Reparatur noch nicht begonnen hat.

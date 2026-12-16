@@ -35,7 +35,7 @@
 				href={viewUrl(view)}
 				aria-current={data.view === view ? 'page' : undefined}
 				data-sveltekit-reset="false"
-				class="rounded-md px-3 py-1 font-semibold {data.view === view
+				class="inline-flex tap rounded-md px-3 py-1 font-semibold {data.view === view
 					? 'bg-raised text-neutral-100'
 					: 'text-neutral-300 hover:text-neutral-100'}"
 			>

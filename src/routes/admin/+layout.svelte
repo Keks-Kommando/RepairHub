@@ -58,7 +58,7 @@
 				<a
 					href={link.href}
 					aria-current={current ? 'page' : undefined}
-					class="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium {current
+					class="flex tap items-center gap-2 rounded-md px-3 py-2 text-sm font-medium {current
 						? 'bg-raised text-neutral-100'
 						: 'text-neutral-400 hover:text-neutral-100'}"
 				>

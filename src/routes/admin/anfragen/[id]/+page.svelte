@@ -12,13 +12,15 @@
 	const card = 'rounded-xl bg-surface p-6';
 	const input = 'mt-1 w-full rounded-md border-edge';
 	const label = 'text-sm font-medium';
-	const button = 'rounded-md px-3 py-2 text-sm font-semibold';
+	const button = 'tap inline-flex justify-center rounded-md px-3 py-2 text-sm font-semibold';
 	const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 </script>
 
 <svelte:head><title>{r.title} – Admin – RepairHub</title></svelte:head>
 
-<a href="/admin/anfragen" class="text-sm text-emerald-400 hover:underline">← Alle Anfragen</a>
+<a href="/admin/anfragen" class="inline-flex tap text-sm text-emerald-400 hover:underline"
+	>← Alle Anfragen</a
+>
 
 <div class="mt-4 flex flex-wrap items-center gap-3">
 	<h1 class="text-3xl font-semibold tracking-tight">{r.title}</h1>
@@ -170,7 +172,7 @@
 		<ConfirmButton
 			label="Anfrage löschen"
 			message="„{r.title}“ mit allem Drumherum endgültig löschen?"
-			class="inline-block {button} bg-red-500 text-neutral-950 hover:bg-red-400"
+			class="{button} bg-red-500 text-neutral-950 hover:bg-red-400"
 		/>
 	</form>
 </section>

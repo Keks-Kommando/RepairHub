@@ -13,7 +13,10 @@
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-2">
 	<h1 class="text-3xl font-semibold tracking-tight">Meine Anfragen</h1>
-	<a href="/anfragen/neu" class="text-sm font-medium text-emerald-400 hover:underline">
+	<a
+		href="/anfragen/neu"
+		class="inline-flex tap text-sm font-medium text-emerald-400 hover:underline"
+	>
 		+ Neue Anfrage
 	</a>
 </div>
@@ -26,7 +29,7 @@
 				href="/anfragen/{r.id}"
 				class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface p-4 hover:bg-raised"
 			>
-				<div>
+				<div class="min-w-0">
 					<div class="font-medium">{r.title}</div>
 					<div class="text-sm text-neutral-300">
 						erstellt am {r.createdAt.toLocaleDateString('de-DE')}

@@ -25,6 +25,20 @@
 
 	body {
 		@apply bg-canvas font-sans text-neutral-100 antialiased;
+		/* Long German compounds, emails and pasted URLs wrap instead of pushing the page wider (#59). */
+		overflow-wrap: break-word;
+	}
+
+	/* On phones, hyphenate German compounds in running text and headings (html lang="de"). */
+	@media (max-width: 40rem) {
+		p,
+		h1,
+		h2,
+		h3,
+		dd,
+		li {
+			hyphens: auto;
+		}
 	}
 
 	/* Faint grain so large dark surfaces don't read as dead flat. */
@@ -42,6 +56,8 @@
 	h2,
 	h3 {
 		text-wrap: balance;
+		/* Titles are often user text: an over-long word breaks instead of widening flex rows. */
+		overflow-wrap: anywhere;
 	}
 
 	p {
@@ -64,6 +80,23 @@
 
 	button:disabled {
 		@apply cursor-not-allowed;
+	}
+
+	/* Touch screens: controls are at least 44 × 44 px to tap (#59). Mouse layouts stay compact. */
+	@media (pointer: coarse) {
+		button,
+		summary,
+		select,
+		input:not([type='checkbox'], [type='radio'], [type='hidden']),
+		label:has(input[type='checkbox'], input[type='radio']) {
+			min-height: 2.75rem;
+		}
+		button {
+			min-width: 2.75rem;
+		}
+		summary {
+			align-content: center;
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -118,5 +151,14 @@
 
 	.hero-gradient {
 		@apply bg-gradient-to-r from-white to-[#9b9b9b] bg-clip-text text-transparent;
+	}
+}
+
+/* A standalone link (back links, tabs, footer) gets a 44 px tap area on touch screens (#59). */
+@utility tap {
+	@media (pointer: coarse) {
+		min-height: 2.75rem;
+		min-width: 2.75rem;
+		align-items: center;
 	}
 }

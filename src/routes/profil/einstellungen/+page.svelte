@@ -31,7 +31,7 @@
 <div class="mx-auto max-w-2xl space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<h1 class="text-3xl font-semibold tracking-tight">Einstellungen</h1>
-		<a href="/profil" class="text-sm font-medium text-emerald-400 hover:underline">
+		<a href="/profil" class="inline-flex tap text-sm font-medium text-emerald-400 hover:underline">
 			Zurück zum Profil
 		</a>
 	</div>

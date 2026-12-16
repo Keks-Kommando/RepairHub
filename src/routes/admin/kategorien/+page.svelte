@@ -32,7 +32,12 @@
 
 {#snippet row(c: Row, index: number, count: number, isTop: boolean)}
 	<div class="flex flex-wrap items-center gap-2 {isTop ? '' : 'pl-6'}">
-		<form method="post" action="?/rename" use:enhance={keepInput} class="flex min-w-0 flex-1 gap-2">
+		<form
+			method="post"
+			action="?/rename"
+			use:enhance={keepInput}
+			class="flex min-w-0 flex-1 basis-full gap-2 sm:basis-auto"
+		>
 			<input type="hidden" name="id" value={c.id} />
 			<input
 				name="name"
@@ -40,9 +45,11 @@
 				required
 				maxlength="60"
 				aria-label="Name"
-				class="w-full max-w-xs rounded-md border-edge py-1 text-sm {isTop ? 'font-semibold' : ''}"
+				class="w-full max-w-xs min-w-0 rounded-md border-edge py-1 text-sm {isTop
+					? 'font-semibold'
+					: ''}"
 			/>
-			<button class="rounded-md border border-edge px-2 py-1 text-xs hover:bg-raised">
+			<button class="shrink-0 rounded-md border border-edge px-2 py-1 text-xs hover:bg-raised">
 				Umbenennen
 			</button>
 		</form>
@@ -164,7 +171,7 @@
 			class="w-full max-w-xs rounded-md border-dashed border-edge py-1 text-sm"
 		/>
 		<button
-			class="rounded-md bg-emerald-400 px-2 py-1 text-xs font-semibold text-neutral-950 hover:bg-emerald-300"
+			class="shrink-0 rounded-md bg-emerald-400 px-2 py-1 text-xs font-semibold text-neutral-950 hover:bg-emerald-300"
 		>
 			Hinzufügen
 		</button>

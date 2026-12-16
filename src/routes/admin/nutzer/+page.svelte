@@ -81,7 +81,7 @@
 			{#if data.isSuperAdmin}
 				<a
 					href="/admin/nutzer/{u.id}"
-					class="rounded-md bg-raised px-3 py-2 text-sm font-semibold hover:bg-edge"
+					class="inline-flex tap rounded-md bg-raised px-3 py-2 text-sm font-semibold hover:bg-edge"
 				>
 					Öffnen
 				</a>

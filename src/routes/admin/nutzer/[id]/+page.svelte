@@ -11,13 +11,15 @@
 
 	const card = 'rounded-xl bg-surface p-6';
 	const input = 'mt-1 w-full rounded-md border-edge';
-	const button = 'rounded-md px-3 py-2 text-sm font-semibold';
+	const button = 'tap inline-flex justify-center rounded-md px-3 py-2 text-sm font-semibold';
 	let wipeMode = $state<'all' | 'anonymise'>('all');
 </script>
 
 <svelte:head><title>{u.name} – Admin – RepairHub</title></svelte:head>
 
-<a href="/admin/nutzer" class="text-sm text-emerald-400 hover:underline">← Alle Nutzer</a>
+<a href="/admin/nutzer" class="inline-flex tap text-sm text-emerald-400 hover:underline"
+	>← Alle Nutzer</a
+>
 
 <div class="mt-4 flex flex-wrap items-center gap-4">
 	<Avatar name={u.name} image={u.image} size="lg" />
@@ -45,7 +47,7 @@
 		anderen sind noch da und zeigen „Gelöschter Nutzer“.
 	</p>
 {:else}
-	<div class="mt-6 grid gap-6 lg:grid-cols-2">
+	<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
 		<section class={card}>
 			<h2 class="text-lg font-semibold">Profil</h2>
 			<form method="post" action="?/save" use:enhance class="mt-4 space-y-3">
@@ -103,7 +105,7 @@
 							</p>
 							<OwnPassword />
 						{/if}
-						<button class="{button} inline-flex items-center gap-2 bg-raised hover:bg-edge">
+						<button class="{button} items-center gap-2 bg-raised hover:bg-edge">
 							<UserSwitch size={16} weight="bold" />
 							Anmelden als {u.name}
 						</button>
