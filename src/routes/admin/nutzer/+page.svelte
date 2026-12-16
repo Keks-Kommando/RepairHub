@@ -19,7 +19,7 @@
 
 <h1 class="text-3xl font-semibold tracking-tight">Nutzer</h1>
 
-<form method="get" class="mt-4 flex gap-2" data-sveltekit-keepfocus>
+<form method="get" class="mt-4 flex gap-2" data-sveltekit-reset="false">
 	<input
 		type="search"
 		name="q"

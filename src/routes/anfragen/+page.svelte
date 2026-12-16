@@ -34,7 +34,7 @@
 			<a
 				href={viewUrl(view)}
 				aria-current={data.view === view ? 'page' : undefined}
-				data-sveltekit-noscroll
+				data-sveltekit-reset="false"
 				class="rounded-md px-3 py-1 font-semibold {data.view === view
 					? 'bg-raised text-neutral-100'
 					: 'text-neutral-300 hover:text-neutral-100'}"
@@ -45,7 +45,7 @@
 	</nav>
 </div>
 
-<form method="get" class="mb-6 space-y-2" data-sveltekit-keepfocus data-sveltekit-noscroll>
+<form method="get" class="mb-6 space-y-2" data-sveltekit-reset="false">
 	{#if data.view === 'karte'}<input type="hidden" name="ansicht" value="karte" />{/if}
 	<div class="flex flex-wrap gap-2">
 		<input

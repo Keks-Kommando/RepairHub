@@ -10,7 +10,7 @@
 
 <h1 class="text-3xl font-semibold tracking-tight">Anfragen</h1>
 
-<form method="get" class="mt-4 flex flex-wrap items-center gap-2" data-sveltekit-keepfocus>
+<form method="get" class="mt-4 flex flex-wrap items-center gap-2" data-sveltekit-reset="false">
 	<input
 		type="search"
 		name="q"
