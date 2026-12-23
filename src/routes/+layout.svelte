@@ -333,10 +333,12 @@
 				RepairHub
 			</span>
 			<span>Schulprojekt</span>
-			<span class="ml-auto flex gap-x-6">
-				<a href="/impressum" class="inline-flex tap hover:text-neutral-100">Impressum</a>
+			<nav aria-label="Rechtliches" class="flex flex-wrap gap-x-6 gap-y-1 sm:ml-auto">
+				<a href="/agb" class="inline-flex tap hover:text-neutral-100">AGB</a>
 				<a href="/datenschutz" class="inline-flex tap hover:text-neutral-100">Datenschutz</a>
-			</span>
+				<a href="/cookies" class="inline-flex tap hover:text-neutral-100">Cookies</a>
+				<a href="/impressum" class="inline-flex tap hover:text-neutral-100">Impressum</a>
+			</nav>
 		</div>
 	</footer>
 </div>
