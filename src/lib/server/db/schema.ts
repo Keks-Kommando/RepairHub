@@ -23,6 +23,10 @@ export const handoverMode = pgEnum('handover_mode', ['shipping', 'dropoff', 'ons
 
 export const requestStatus = pgEnum('request_status', ['open', 'assigned', 'closed', 'expired']);
 
+// Technical.md 3.3: public requests are listed for every repairer; a direct request is sent from a
+// service listing (#35) and only that repairer can see it and quote.
+export const requestVisibility = pgEnum('request_visibility', ['public', 'direct']);
+
 export const requestTimeframe = pgEnum('request_timeframe', ['flexible', 'within_week', 'urgent']);
 
 export const quoteStatus = pgEnum('quote_status', [
@@ -139,6 +143,17 @@ export const repairRequest = pgTable(
 		isTest: boolean('is_test').notNull().default(false),
 		// Hidden by an admin after a report (#52): closed, and only the owner and admins see it.
 		hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+		// Direct requests (#35): only `target_repairer_id` sees them besides the owner and admins.
+		// If that account is deleted the request stays direct with no target, so nobody else sees it.
+		visibility: requestVisibility('visibility').notNull().default('public'),
+		targetRepairerId: text('target_repairer_id').references(() => user.id, {
+			onDelete: 'set null'
+		}),
+		// The listing it was sent from; kept for the record, may be deleted later.
+		serviceListingId: uuid('service_listing_id').references(
+			(): AnyPgColumn => serviceListing.id,
+			{ onDelete: 'set null' }
+		),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 		updatedAt: timestamp('updated_at', { withTimezone: true })
 			.defaultNow()
@@ -149,7 +164,15 @@ export const repairRequest = pgTable(
 		index('repair_request_status_created_idx').on(table.status, table.createdAt),
 		index('repair_request_customer_idx').on(table.customerId),
 		index('repair_request_location_idx').using('gist', table.location),
-		index('repair_request_search_idx').using('gin', table.searchVector)
+		index('repair_request_search_idx').using('gin', table.searchVector),
+		index('repair_request_target_repairer_idx')
+			.on(table.targetRepairerId)
+			.where(sql`${table.targetRepairerId} is not null`),
+		// A public request never has a target repairer.
+		check(
+			'repair_request_public_has_no_target',
+			sql`${table.visibility} = 'direct' or ${table.targetRepairerId} is null`
+		)
 	]
 );
 
@@ -175,6 +198,61 @@ const timestamps = {
 		.$onUpdate(() => new Date())
 		.notNull()
 };
+
+/** German search document of a listing: the title weighs most (A), the description less (B). */
+const listingSearchDocument = sql`setweight(to_tsvector('german'::regconfig, coalesce("title", '')), 'A') || setweight(to_tsvector('german'::regconfig, coalesce("description", '')), 'B')`;
+
+// Service listings (#33, Technical.md 3.4): what a repairer offers. Customers can't book one at a
+// fixed price; they send a direct request from it (#35). The location is the repairer's profile
+// PLZ, read through `user.plz` when searching, so it never goes stale.
+export const serviceListing = pgTable(
+	'service_listing',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		repairerId: text('repairer_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		categoryId: uuid('category_id')
+			.notNull()
+			.references(() => category.id),
+		title: text('title').notNull(),
+		description: text('description').notNull(),
+		// "ab X €"; null = "Preis auf Anfrage".
+		priceFromCents: integer('price_from_cents'),
+		// A subset of the repairer's modes when saved.
+		handoverModes: handoverMode('handover_modes').array().notNull(),
+		isActive: boolean('is_active').notNull().default(true),
+		// Hidden by an admin after a report (#52): only the owner and admins see it.
+		hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+		searchVector: tsvector('search_vector').generatedAlwaysAs(listingSearchDocument),
+		...timestamps
+	},
+	(table) => [
+		index('service_listing_repairer_idx').on(table.repairerId),
+		index('service_listing_category_idx').on(table.categoryId),
+		index('service_listing_search_idx').using('gin', table.searchVector),
+		check(
+			'service_listing_price_positive',
+			sql`${table.priceFromCents} is null or ${table.priceFromCents} > 0`
+		)
+	]
+);
+
+// Example photos of a listing (0–8), in the same public bucket and `<userId>/<uuid>` path scheme
+// as request photos.
+export const listingImage = pgTable(
+	'listing_image',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		listingId: uuid('listing_id')
+			.notNull()
+			.references(() => serviceListing.id, { onDelete: 'cascade' }),
+		storagePath: text('storage_path').notNull().unique(),
+		sortOrder: integer('sort_order').notNull().default(0),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [index('listing_image_listing_idx').on(table.listingId, table.sortOrder)]
+);
 
 export const quote = pgTable(
 	'quote',
@@ -419,7 +497,8 @@ export const notificationType = pgEnum('notification_type', [
 	'report_resolved',
 	'dispute_opened',
 	'dispute_statement',
-	'dispute_resolved'
+	'dispute_resolved',
+	'direct_request'
 ]);
 
 // In-app notifications (#41). Title and body are written in German when the event happens, so a
@@ -461,12 +540,29 @@ export const categoryRelations = relations(category, ({ one, many }) => ({
 
 export const repairRequestRelations = relations(repairRequest, ({ one, many }) => ({
 	customer: one(user, { fields: [repairRequest.customerId], references: [user.id] }),
+	listing: one(serviceListing, {
+		fields: [repairRequest.serviceListingId],
+		references: [serviceListing.id]
+	}),
 	category: one(category, { fields: [repairRequest.categoryId], references: [category.id] }),
 	images: many(requestImage)
 }));
 
 export const requestImageRelations = relations(requestImage, ({ one }) => ({
 	request: one(repairRequest, { fields: [requestImage.requestId], references: [repairRequest.id] })
+}));
+
+export const serviceListingRelations = relations(serviceListing, ({ one, many }) => ({
+	repairer: one(user, { fields: [serviceListing.repairerId], references: [user.id] }),
+	category: one(category, { fields: [serviceListing.categoryId], references: [category.id] }),
+	images: many(listingImage)
+}));
+
+export const listingImageRelations = relations(listingImage, ({ one }) => ({
+	listing: one(serviceListing, {
+		fields: [listingImage.listingId],
+		references: [serviceListing.id]
+	})
 }));
 
 export const quoteRelations = relations(quote, ({ one }) => ({
@@ -555,7 +651,13 @@ export const userAddress = pgTable('user_address', {
 
 // Reports (#52). `reporter_id` null = a system report (a chat message flagged for contact
 // details). `target_id` is text because user ids are text and the others uuids.
-export const reportTarget = pgEnum('report_target', ['request', 'user', 'review', 'message']);
+export const reportTarget = pgEnum('report_target', [
+	'request',
+	'user',
+	'review',
+	'message',
+	'listing'
+]);
 export const reportReason = pgEnum('report_reason', ['spam', 'fraud', 'abuse', 'contact', 'other']);
 export const reportStatus = pgEnum('report_status', ['open', 'resolved', 'dismissed']);
 
