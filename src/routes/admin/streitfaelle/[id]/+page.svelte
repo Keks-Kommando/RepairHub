@@ -144,9 +144,19 @@
 			<h2 class="mb-3 text-lg font-semibold">Geld</h2>
 			<dl class="space-y-1">
 				<div class="flex justify-between">
-					<dt>Bezahlt</dt>
+					<dt>Reparaturpreis</dt>
 					<dd>{formatCents(o.priceCents)}</dd>
 				</div>
+				{#if o.serviceFeeCents > 0}
+					<div class="flex justify-between text-neutral-400">
+						<dt>Servicegebühr</dt>
+						<dd>{formatCents(o.serviceFeeCents)}</dd>
+					</div>
+					<div class="flex justify-between font-semibold">
+						<dt>Bezahlt</dt>
+						<dd>{formatCents(o.priceCents + o.serviceFeeCents)}</dd>
+					</div>
+				{/if}
 				<div class="flex justify-between text-neutral-400">
 					<dt>Provision ({o.commissionRateBp / 100} %)</dt>
 					<dd>{formatCents(o.commissionCents)}</dd>
@@ -275,6 +285,12 @@
 							<dt>Provision</dt>
 							<dd>{formatCents(preview.commissionCents)}</dd>
 						</div>
+						{#if o.serviceFeeCents > 0}
+							<div class="flex justify-between text-neutral-400">
+								<dt>Servicegebühr bleibt</dt>
+								<dd>{formatCents(preview.serviceFeeKeptCents)}</dd>
+							</div>
+						{/if}
 					</dl>
 				{/if}
 				<label class="block">

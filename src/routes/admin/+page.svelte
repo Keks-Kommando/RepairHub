@@ -38,6 +38,11 @@
 			label: 'Provision',
 			value: formatCents(s.orders.commissionEarnedCents),
 			note: `+ ${formatCents(s.orders.commissionPendingCents)} aus laufenden Aufträgen`
+		},
+		{
+			label: 'Servicegebühr',
+			value: formatCents(s.orders.serviceFeeEarnedCents),
+			note: `+ ${formatCents(s.orders.serviceFeePendingCents)} aus laufenden Aufträgen`
 		}
 	]);
 
@@ -52,7 +57,7 @@
 	Testbetrieb: Beträge stammen aus Aufträgen ohne echte Zahlung.
 </p>
 
-<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
 	{#each tiles as tile (tile.label)}
 		<div class="rounded-xl bg-surface p-4">
 			<div class="text-sm text-neutral-400">{tile.label}</div>

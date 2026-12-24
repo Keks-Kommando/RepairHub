@@ -3,8 +3,12 @@ import {
 	centsToInput,
 	commissionCents,
 	formatCents,
+	customerTotalCents,
 	MAX_AMOUNT_CENTS,
-	parseEuroToCents
+	parseEuroToCents,
+	SERVICE_FEE_FIXED_CENTS,
+	SERVICE_FEE_RATE_BP,
+	serviceFeeCents
 } from './money';
 
 describe('parseEuroToCents', () => {
@@ -51,5 +55,51 @@ describe('centsToInput', () => {
 describe('amount limit', () => {
 	it('stays far below the Postgres integer limit', () => {
 		expect(MAX_AMOUNT_CENTS).toBeLessThan(2_147_483_647);
+	});
+});
+
+describe('serviceFeeCents', () => {
+	it('is 1,5 % + 0,25 € by default', () => {
+		expect(SERVICE_FEE_RATE_BP).toBe(150);
+		expect(SERVICE_FEE_FIXED_CENTS).toBe(25);
+	});
+
+	it('matches the business plan example: 80,00 € → 1,45 €, customer pays 81,45 €', () => {
+		expect(serviceFeeCents(8000)).toBe(145);
+		expect(customerTotalCents({ priceCents: 8000, serviceFeeCents: serviceFeeCents(8000) })).toBe(
+			8145
+		);
+		expect(formatCents(8000 + serviceFeeCents(8000)).replace(/\s/g, ' ')).toBe('81,45 €');
+	});
+
+	it('rounds the percentage half up to the cent', () => {
+		// 1,5 % of 1,00 € = 1,5 ct → 2 ct
+		expect(serviceFeeCents(100)).toBe(2 + 25);
+		// 1,5 % of 0,99 € = 1,485 ct → 1 ct
+		expect(serviceFeeCents(99)).toBe(1 + 25);
+		// 1,5 % of 0,30 € = 0,45 ct → 0 ct; of 0,34 € = 0,51 ct → 1 ct
+		expect(serviceFeeCents(30)).toBe(25);
+		expect(serviceFeeCents(34)).toBe(26);
+		// 1,5 % of 19,99 € = 29,985 ct → 30 ct
+		expect(serviceFeeCents(1999)).toBe(55);
+	});
+
+	it('is exact for large amounts (no float error)', () => {
+		expect(serviceFeeCents(MAX_AMOUNT_CENTS)).toBe(150_000 + 25);
+		expect(serviceFeeCents(123_456_78)).toBe(185_185 + 25);
+	});
+
+	it('uses a stored rate and fixed part when given', () => {
+		expect(serviceFeeCents(8000, 200, 0)).toBe(160);
+		expect(serviceFeeCents(8000, 0, 0)).toBe(0);
+	});
+
+	it('rejects invalid prices', () => {
+		expect(() => serviceFeeCents(-1)).toThrow(RangeError);
+		expect(() => serviceFeeCents(1.5)).toThrow(RangeError);
+	});
+
+	it('old orders without a fee pay just the price', () => {
+		expect(customerTotalCents({ priceCents: 5000, serviceFeeCents: 0 })).toBe(5000);
 	});
 });

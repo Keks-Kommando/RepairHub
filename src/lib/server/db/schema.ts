@@ -228,6 +228,12 @@ export const order = pgTable(
 		commissionRateBp: integer('commission_rate_bp').notNull(),
 		commissionCents: integer('commission_cents').notNull(),
 		payoutCents: integer('payout_cents').notNull(),
+		// Customer service fee (Käuferschutz), paid on top of the price and kept by the platform;
+		// not part of the payout. Rate and fixed part are stored like the commission rate. Orders
+		// from before the fee have 0 everywhere.
+		serviceFeeRateBp: integer('service_fee_rate_bp').notNull().default(0),
+		serviceFeeFixedCents: integer('service_fee_fixed_cents').notNull().default(0),
+		serviceFeeCents: integer('service_fee_cents').notNull().default(0),
 		handoverMode: handoverMode('handover_mode').notNull(),
 		status: orderStatus('status').notNull(),
 		outboundTracking: text('outbound_tracking'),
@@ -249,6 +255,7 @@ export const order = pgTable(
 		index('order_customer_idx').on(table.customerId),
 		index('order_repairer_idx').on(table.repairerId),
 		check('order_price_positive', sql`${table.priceCents} > 0`),
+		check('order_service_fee_not_negative', sql`${table.serviceFeeCents} >= 0`),
 		check(
 			'order_money_adds_up',
 			sql`${table.commissionCents} + ${table.payoutCents} = ${table.priceCents}`
@@ -620,8 +627,10 @@ export const dispute = pgTable(
 		// The order's status before the dispute, for the record.
 		previousStatus: orderStatus('previous_status').notNull(),
 		decision: disputeDecision('decision'),
-		// The settlement (adds up to the order price). The order's own money columns keep the
-		// original split; payouts of a decided dispute use `payout_cents` from here.
+		// The settlement. refund + payout + commission adds up to the order price, plus the service
+		// fee on a full refund (which refunds the fee too); otherwise the platform keeps the fee.
+		// The order's own money columns keep the original split; payouts of a decided dispute use
+		// `payout_cents` from here.
 		refundCents: integer('refund_cents'),
 		payoutCents: integer('payout_cents'),
 		commissionCents: integer('commission_cents'),

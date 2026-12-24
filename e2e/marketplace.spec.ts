@@ -134,6 +134,10 @@ test('3 · the customer compares, accepts, the order is paid and addresses are v
 	const page = customerPage;
 	await go(page, requestUrl);
 	await expect(page.getByText('75,00 €').first()).toBeVisible();
+	// Service fee on top (1,5 % rounded half up + 0,25 €): 1,125 € → 1,13 € + 0,25 € = 1,38 €.
+	await expect(page.getByTestId('quote-total').first()).toContainText(
+		/zzgl\. 1,38\s€\s+Servicegebühr \(Käuferschutz\) · du zahlst 76,38\s€/
+	);
 	await page.getByRole('button', { name: 'Angebot annehmen' }).first().click();
 	const confirm = page.getByRole('button', { name: /Annehmen|Verbindlich|Ja/ });
 	if (await confirm.count()) await confirm.first().click();
@@ -142,6 +146,8 @@ test('3 · the customer compares, accepts, the order is paid and addresses are v
 	await expect(page).toHaveURL(/\/auftraege\/[0-9a-f-]{36}/);
 	orderUrl = new URL(page.url()).pathname;
 	await expect(page.getByText(/Bezahlt/).first()).toBeVisible();
+	await expect(page.getByText('Servicegebühr (Käuferschutz)')).toBeVisible();
+	await expect(page.getByTestId('order-total')).toContainText(/Du zahlst\s*76,38\s€/);
 
 	// Shipping: the customer sees where to send the device, the repairer where to send it back.
 	await expect(page.getByText('Hierhin schickst du das Gerät')).toBeVisible();
@@ -150,6 +156,9 @@ test('3 · the customer compares, accepts, the order is paid and addresses are v
 	await go(repairerPage, orderUrl);
 	await expect(repairerPage.getByText('Hierhin schickst du das Gerät zurück')).toBeVisible();
 	await expect(repairerPage.locator('address')).toContainText(/Teststraße\s+12a/);
+	// The fee isn't the repairer's money: they see price, commission and payout only.
+	await expect(repairerPage.getByText('Auszahlung an dich')).toBeVisible();
+	await expect(repairerPage.getByText(/Servicegebühr/)).toHaveCount(0);
 });
 
 test('4 · chat both ways and the notification bell', async () => {

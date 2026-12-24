@@ -23,7 +23,14 @@ import {
 } from '#lib/server/payments.ts';
 import { stripeEnabled } from '#lib/server/stripe.ts';
 import { needsReviewSql } from '#lib/server/reviews.ts';
-import { commissionCents, formatCents } from '#lib/money.ts';
+import {
+	commissionCents,
+	customerTotalCents,
+	formatCents,
+	SERVICE_FEE_FIXED_CENTS,
+	SERVICE_FEE_RATE_BP,
+	serviceFeeCents
+} from '#lib/money.ts';
 import { notifySafely } from '#lib/server/notifications.ts';
 import type { OrderStatus } from '#lib/status.ts';
 
@@ -94,6 +101,13 @@ export async function acceptQuote(customerId: string, quoteId: string): Promise<
 				commissionRateBp: COMMISSION_RATE_BP,
 				commissionCents: commission,
 				payoutCents: row.quote.priceCents - commission,
+				serviceFeeRateBp: SERVICE_FEE_RATE_BP,
+				serviceFeeFixedCents: SERVICE_FEE_FIXED_CENTS,
+				serviceFeeCents: serviceFeeCents(
+					row.quote.priceCents,
+					SERVICE_FEE_RATE_BP,
+					SERVICE_FEE_FIXED_CENTS
+				),
 				handoverMode: row.quote.handoverMode,
 				...(stripeEnabled ? { status: 'awaiting_payment' } : { status: 'paid', paidAt: new Date() })
 			})
@@ -376,7 +390,7 @@ async function cancelInTx(tx: Tx, orderId: string, actorId: string | null, reaso
 			actorId: null,
 			fromStatus: 'cancelled',
 			toStatus: 'cancelled',
-			note: `${formatCents(cancelled.priceCents)} werden erstattet. Die Gutschrift dauert je nach Zahlungsart ein paar Tage.`
+			note: `${formatCents(customerTotalCents(cancelled))} werden erstattet. Die Gutschrift dauert je nach Zahlungsart ein paar Tage.`
 		});
 		const [request] = await tx
 			.select({ title: repairRequest.title })
@@ -386,7 +400,7 @@ async function cancelInTx(tx: Tx, orderId: string, actorId: string | null, reaso
 			type: 'order_refunded',
 			orderId,
 			requestTitle: request?.title ?? 'Auftrag',
-			amountCents: cancelled.priceCents
+			amountCents: customerTotalCents(cancelled)
 		});
 	} else if (cancelled.status === 'awaiting_payment' && cancelled.stripeCheckoutSessionId) {
 		await expireCheckoutSession(cancelled.stripeCheckoutSessionId);
@@ -434,6 +448,7 @@ export async function startPayment(
 		orderId,
 		title: row.title,
 		priceCents: row.order.priceCents,
+		serviceFeeCents: row.order.serviceFeeCents,
 		customerEmail: customer.email,
 		origin
 	});
@@ -480,7 +495,7 @@ export async function applyCheckoutSession(
 						stripeCheckoutSessionId: session.id,
 						stripePaymentIntentId: paymentIntentId
 					},
-					note: `Zahlung über ${formatCents(current.priceCents)} eingegangen`
+					note: `Zahlung über ${formatCents(customerTotalCents(current))} eingegangen`
 				});
 			} else if (current.stripePaymentIntentId !== paymentIntentId) {
 				await refundPayment(paymentIntentId);
@@ -677,6 +692,7 @@ export async function listOrdersForUser(userId: string) {
 			id: order.id,
 			status: order.status,
 			priceCents: order.priceCents,
+			serviceFeeCents: order.serviceFeeCents,
 			handoverMode: order.handoverMode,
 			createdAt: order.createdAt,
 			customerId: order.customerId,
@@ -692,10 +708,13 @@ export async function listOrdersForUser(userId: string) {
 		.where(or(eq(order.customerId, userId), eq(order.repairerId, userId)))
 		.orderBy(desc(order.createdAt));
 
-	return rows.map(({ customerId, customerName, repairerName, ...row }) => {
+	return rows.map(({ customerId, customerName, repairerName, serviceFeeCents, ...row }) => {
 		const asCustomer = customerId === userId;
 		return {
 			...row,
+			// What this user sees as the amount: the customer pays the service fee on top, the
+			// repairer never sees it (it isn't their money).
+			amountCents: asCustomer ? row.priceCents + serviceFeeCents : row.priceCents,
 			role: asCustomer ? ('customer' as const) : ('repairer' as const),
 			otherPartyName: asCustomer ? repairerName : customerName
 		};

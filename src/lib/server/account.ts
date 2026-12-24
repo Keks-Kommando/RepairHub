@@ -261,6 +261,9 @@ export async function exportUserData(userId: string) {
 				preisCent: o.priceCents,
 				provisionCent: o.commissionCents,
 				auszahlungCent: o.payoutCents,
+				// Paid by the customer on top of the price (Käuferschutz); 0 for orders from before it.
+				servicegebuehrCent: o.serviceFeeCents,
+				gezahltGesamtCent: o.priceCents + o.serviceFeeCents,
 				uebergabe: o.handoverMode,
 				status: o.status,
 				sendungHin: o.outboundTracking,

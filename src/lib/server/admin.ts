@@ -87,8 +87,18 @@ export async function getDashboardStats() {
 					),
 				refundedCents: sql<number>`coalesce(sum(case
 						when ${dispute.id} is not null then ${dispute.refundCents}
-						when ${order.status} = 'refunded' or ${order.stripeRefundId} is not null then ${order.priceCents}
+						when ${order.status} = 'refunded' or ${order.stripeRefundId} is not null then ${order.priceCents} + ${order.serviceFeeCents}
 						else 0 end), 0)`.mapWith(Number),
+				// Customer service fee (Käuferschutz): kept on every completed order (a dispute only
+				// refunds it with a full refund, which ends as `refunded`).
+				serviceFeeEarnedCents:
+					sql<number>`coalesce(sum(${order.serviceFeeCents}) filter (where ${order.status} = 'completed'), 0)`.mapWith(
+						Number
+					),
+				serviceFeePendingCents:
+					sql<number>`coalesce(sum(${order.serviceFeeCents}) filter (where ${order.status} in ('paid', 'in_progress', 'repaired', 'disputed')), 0)`.mapWith(
+						Number
+					),
 				commissionPendingCents:
 					sql<number>`coalesce(sum(${order.commissionCents}) filter (where ${order.status} in ('paid', 'in_progress', 'repaired', 'disputed')), 0)`.mapWith(
 						Number
