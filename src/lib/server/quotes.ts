@@ -15,6 +15,7 @@ import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { canSendQuotes } from '#lib/server/payouts.ts';
 import { repairerRatingColumns } from '#lib/server/reviews.ts';
 import type { QuoteInput } from '#lib/schemas/quote.ts';
+import { canQuoteOnRequest } from '#lib/request-visibility.ts';
 
 const QUOTE_VALIDITY_DAYS = 7;
 
@@ -28,6 +29,8 @@ export async function createQuote(repairerId: string, requestId: string, input: 
 	if (request.customerId === repairerId) {
 		throw new DomainError('Du kannst kein Angebot auf deine eigene Anfrage abgeben.');
 	}
+	// A direct request (#35) only takes quotes from the repairer it was sent to.
+	if (!canQuoteOnRequest(request, repairerId)) throw new DomainError('Anfrage nicht gefunden.');
 	if (request.status !== 'open' || request.expiresAt <= new Date()) {
 		throw new DomainError('Diese Anfrage nimmt keine Angebote mehr an.');
 	}

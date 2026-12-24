@@ -25,6 +25,7 @@
 
 	const links = $derived([
 		{ href: '/anfragen', label: 'Anfragen' },
+		{ href: '/reparateure', label: 'Reparateure' },
 		...(data.user
 			? [
 					{ href: '/profil/meine-anfragen', label: 'Meine Anfragen' },

@@ -5,6 +5,7 @@
 	import PlzCityFields from '#lib/components/PlzCityFields.svelte';
 	import Eye from 'phosphor-svelte/lib/Eye';
 	import Wallet from 'phosphor-svelte/lib/Wallet';
+	import Toolbox from 'phosphor-svelte/lib/Toolbox';
 	import GearSix from 'phosphor-svelte/lib/GearSix';
 	import Wrench from 'phosphor-svelte/lib/Wrench';
 	import House from 'phosphor-svelte/lib/House';
@@ -169,7 +170,7 @@
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<h1 class="text-3xl font-semibold tracking-tight">Mein Profil</h1>
 		<nav class="flex flex-wrap gap-2" aria-label="Profil">
-			{#each [{ href: data.repairer.enabled ? `/reparateure/${profile.id}` : `/nutzer/${profile.id}`, label: 'Öffentliches Profil', icon: Eye }, { href: '/profil/auszahlungen', label: 'Auszahlungen', icon: Wallet }, { href: '/profil/einstellungen', label: 'Einstellungen', icon: GearSix }] as link (link.href)}
+			{#each [{ href: data.repairer.enabled ? `/reparateure/${profile.id}` : `/nutzer/${profile.id}`, label: 'Öffentliches Profil', icon: Eye }, { href: '/profil/meine-leistungen', label: 'Meine Leistungen', icon: Toolbox }, { href: '/profil/auszahlungen', label: 'Auszahlungen', icon: Wallet }, { href: '/profil/einstellungen', label: 'Einstellungen', icon: GearSix }] as link (link.href)}
 				<a
 					href={link.href}
 					class="flex tap items-center gap-2 rounded-md bg-raised px-3 py-2 text-sm font-semibold text-neutral-100 hover:bg-edge active:scale-[0.98]"

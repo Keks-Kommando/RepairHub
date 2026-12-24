@@ -101,6 +101,27 @@
 			· <ReportButton targetType="request" targetId={request.id} />
 		{/if}
 	</div>
+	{#if request.visibility === 'direct'}
+		<p class="mt-3 rounded-md bg-sky-400/10 p-3 text-sm text-sky-200" data-testid="direct-notice">
+			{#if data.isOwner}
+				Direktanfrage an
+				{#if request.targetRepairerId}
+					<a href="/reparateure/{request.targetRepairerId}" class="font-medium hover:underline"
+						>{request.targetRepairerName}</a
+					>{:else}einen Reparateur, dessen Konto es nicht mehr gibt{/if}. Nur dieser Reparateur
+				sieht sie und kann ein Angebot schicken.
+			{:else if page.data.user?.id !== request.targetRepairerId}
+				Direktanfrage an {request.targetRepairerName ?? 'einen gelöschten Reparateur'}. Außer der
+				Kundschaft sehen sie nur dieser Reparateur und Admins.
+			{:else}
+				Direktanfrage an dich{#if request.serviceListingId}
+					über deine <a
+						href="/leistungen/{request.serviceListingId}"
+						class="font-medium hover:underline">Leistung</a
+					>{/if}. Andere Reparateure sehen sie nicht.
+			{/if}
+		</p>
+	{/if}
 
 	{#if photo}
 		<div class="mt-6">

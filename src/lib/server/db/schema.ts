@@ -150,10 +150,9 @@ export const repairRequest = pgTable(
 			onDelete: 'set null'
 		}),
 		// The listing it was sent from; kept for the record, may be deleted later.
-		serviceListingId: uuid('service_listing_id').references(
-			(): AnyPgColumn => serviceListing.id,
-			{ onDelete: 'set null' }
-		),
+		serviceListingId: uuid('service_listing_id').references((): AnyPgColumn => serviceListing.id, {
+			onDelete: 'set null'
+		}),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 		updatedAt: timestamp('updated_at', { withTimezone: true })
 			.defaultNow()

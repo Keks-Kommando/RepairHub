@@ -17,6 +17,7 @@ import { limitUser } from '#lib/server/rate-limit.ts';
 import { canSendQuotes } from '#lib/server/payouts.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
 import { fieldErrors } from '#lib/schemas/form.ts';
+import { canViewRequest } from '#lib/request-visibility.ts';
 import { quoteSchema } from '#lib/schemas/quote.ts';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -27,8 +28,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	const userId = locals.user?.id;
 	const isOwner = userId === request.customerId;
-	// Hidden after a report (#52): only the owner and admins still see it.
-	if (request.hiddenAt && !isOwner && !locals.user?.isAdmin) error(404, 'Anfrage nicht gefunden');
+	// Hidden after a report (#52), or a direct request to someone else (#35): 404, so the page
+	// doesn't even confirm it exists.
+	if (!canViewRequest(request, locals.user)) error(404, 'Anfrage nicht gefunden');
 
 	if (isOwner) {
 		const [quotes, orderId] = await Promise.all([

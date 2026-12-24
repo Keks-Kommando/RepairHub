@@ -12,14 +12,15 @@ export const reportReasonLabels: Record<ReportReason, string> = {
 	other: 'Sonstiges'
 };
 
-export const reportTargets = ['request', 'user', 'review', 'message'] as const;
+export const reportTargets = ['request', 'user', 'review', 'message', 'listing'] as const;
 export type ReportTarget = (typeof reportTargets)[number];
 
 export const reportTargetLabels: Record<ReportTarget, string> = {
 	request: 'Anfrage',
 	user: 'Nutzer',
 	review: 'Bewertung',
-	message: 'Nachricht'
+	message: 'Nachricht',
+	listing: 'Leistung'
 };
 
 export const REPORT_DETAILS_MAX = 1000;

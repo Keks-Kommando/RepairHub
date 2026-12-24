@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { handoverLabels, handoverModes } from '#lib/handover.ts';
+	import { handoverLabels, handoverModes, type HandoverMode } from '#lib/handover.ts';
 	import { timeframeLabels, timeframes } from '#lib/timeframe.ts';
 	import { MAX_PHOTOS, type RequestFormValues } from '#lib/schemas/request.ts';
 	import type { CategoryGroup } from '#lib/server/requests.ts';
@@ -11,13 +11,16 @@
 		values,
 		errors,
 		photos = $bindable(),
-		busy = $bindable(false)
+		busy = $bindable(false),
+		modes = handoverModes
 	}: {
 		categories: CategoryGroup[];
 		values: RequestFormValues;
 		errors: Record<string, string>;
 		photos: Photo[];
 		busy?: boolean;
+		/** Handover modes to choose from; a direct request (#35) only offers the listing's. */
+		modes?: readonly HandoverMode[];
 	} = $props();
 </script>
 
@@ -100,7 +103,7 @@
 <fieldset>
 	<legend class="text-sm font-medium">Übergabe *</legend>
 	<div class="mt-2 flex flex-wrap gap-4">
-		{#each handoverModes as mode (mode)}
+		{#each modes as mode (mode)}
 			<label class="flex items-center gap-2">
 				<input
 					type="checkbox"

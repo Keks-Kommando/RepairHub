@@ -11,6 +11,7 @@ import {
 	repairRequest,
 	report,
 	review,
+	serviceListing,
 	user
 } from '#lib/server/db/schema.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
@@ -39,6 +40,13 @@ async function checkTarget(reporterId: string, input: ReportInput) {
 			.where(and(eq(review.id, targetId), isNull(review.removedAt)));
 		if (!r) throw new DomainError('Bewertung nicht gefunden.');
 		if (r.author === reporterId) throw new DomainError('Das ist deine eigene Bewertung.');
+	} else if (targetType === 'listing') {
+		const [l] = await db
+			.select({ owner: serviceListing.repairerId })
+			.from(serviceListing)
+			.where(eq(serviceListing.id, targetId));
+		if (!l) throw new DomainError('Leistung nicht gefunden.');
+		if (l.owner === reporterId) throw new DomainError('Das ist deine eigene Leistung.');
 	} else {
 		// Only the other participant of the chat can report a message.
 		const [m] = await db
@@ -132,7 +140,7 @@ export async function listReports(view: 'open' | 'done') {
 		.limit(200);
 
 	const ids = (type: string) => rows.filter((r) => r.targetType === type).map((r) => r.targetId);
-	const [requests, users, reviews, messages] = await Promise.all([
+	const [requests, users, reviews, messages, listings] = await Promise.all([
 		ids('request').length
 			? db
 					.select({
@@ -181,6 +189,20 @@ export async function listReports(view: 'open' | 'done') {
 					.innerJoin(user, eq(message.senderId, user.id))
 					.innerJoin(conversation, eq(message.conversationId, conversation.id))
 					.where(inArray(message.id, ids('message')))
+			: [],
+		ids('listing').length
+			? db
+					.select({
+						id: serviceListing.id,
+						title: serviceListing.title,
+						text: serviceListing.description,
+						ownerId: serviceListing.repairerId,
+						ownerName: user.name,
+						hiddenAt: serviceListing.hiddenAt
+					})
+					.from(serviceListing)
+					.innerJoin(user, eq(serviceListing.repairerId, user.id))
+					.where(inArray(serviceListing.id, ids('listing')))
 			: []
 	]);
 	const bannedIds = new Set(
@@ -194,6 +216,7 @@ export async function listReports(view: 'open' | 'done') {
 							...requests.map((r) => r.ownerId),
 							...reviews.map((r) => r.authorId),
 							...messages.map((m) => m.senderId),
+							...listings.map((l) => l.ownerId),
 							'-'
 						]),
 						isNotNull(user.bannedAt)
@@ -214,6 +237,7 @@ export async function listReports(view: 'open' | 'done') {
 			users,
 			reviews,
 			messages,
+			listings,
 			bannedIds
 		});
 		return { ...base, target };
@@ -240,6 +264,7 @@ type Found = {
 		removedAt: Date | null;
 	}[];
 	messages: { id: string; body: string; senderId: string; senderName: string; requestId: string }[];
+	listings: Found['requests'];
 	bannedIds: Set<string>;
 };
 
@@ -282,6 +307,19 @@ function targetView(type: string, id: string, found: Found) {
 			offender: { id: r.authorId, name: r.authorName, banned: found.bannedIds.has(r.authorId) },
 			canHide: !r.removedAt,
 			hidden: Boolean(r.removedAt)
+		};
+	}
+	if (type === 'listing') {
+		const l = found.listings.find((x) => x.id === id);
+		if (!l) return { ...gone, offender: null, canHide: false };
+		return {
+			exists: true as const,
+			title: l.title,
+			text: l.text,
+			href: `/leistungen/${l.id}`,
+			offender: { id: l.ownerId, name: l.ownerName, banned: found.bannedIds.has(l.ownerId) },
+			canHide: !l.hiddenAt,
+			hidden: Boolean(l.hiddenAt)
 		};
 	}
 	const m = found.messages.find((x) => x.id === id);
@@ -336,6 +374,13 @@ export async function resolveReport(
 				.where(and(eq(review.id, targetId), isNull(review.removedAt)))
 				.returning({ id: review.id });
 			if (!hidden.length) throw new DomainError('Bewertung nicht gefunden oder schon entfernt.');
+		} else if (targetType === 'listing') {
+			const hidden = await db
+				.update(serviceListing)
+				.set({ hiddenAt: new Date() })
+				.where(and(eq(serviceListing.id, targetId), isNull(serviceListing.hiddenAt)))
+				.returning({ id: serviceListing.id });
+			if (!hidden.length) throw new DomainError('Leistung nicht gefunden oder schon ausgeblendet.');
 		} else {
 			throw new DomainError('Das lässt sich nicht ausblenden.');
 		}
@@ -389,6 +434,13 @@ async function offenderOf(type: string, id: string): Promise<string | null> {
 	if (type === 'review') {
 		const [r] = await db.select({ id: review.authorId }).from(review).where(eq(review.id, id));
 		return r?.id ?? null;
+	}
+	if (type === 'listing') {
+		const [l] = await db
+			.select({ id: serviceListing.repairerId })
+			.from(serviceListing)
+			.where(eq(serviceListing.id, id));
+		return l?.id ?? null;
 	}
 	const [m] = await db.select({ id: message.senderId }).from(message).where(eq(message.id, id));
 	return m?.id ?? null;

@@ -1,3 +1,4 @@
+import { canQuoteOnRequest } from '#lib/request-visibility.ts';
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '#lib/server/db/index.ts';
@@ -47,9 +48,10 @@ export async function startConversation(repairerId: string, requestId: string) {
 	if (request.customerId === repairerId) {
 		throw new DomainError('Das ist deine eigene Anfrage.');
 	}
-
 	const existing = await getConversationIdFor(requestId, repairerId);
 	if (existing) return existing;
+	// Direct requests (#35): only the repairer they were sent to can ask questions.
+	if (!canQuoteOnRequest(request, repairerId)) throw new DomainError('Anfrage nicht gefunden.');
 
 	if (request.status !== 'open' || request.expiresAt <= new Date() || request.customer.bannedAt) {
 		throw new DomainError('Diese Anfrage ist nicht mehr offen.');
