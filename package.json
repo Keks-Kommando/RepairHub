@@ -25,6 +25,7 @@
 		"admin:grant": "node --env-file-if-exists=.env scripts/make-admin.js",
 		"storage:setup": "node --env-file-if-exists=.env scripts/setup-storage.js",
 		"seed:demo": "node --import ./scripts/ts-hooks.mjs scripts/seed-demo.ts",
+		"photos:backfill": "node --import ./scripts/ts-hooks.mjs scripts/backfill-photos.ts",
 		"demo:images": "node scripts/demo-images.mjs",
 		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",
 		"test:e2e": "playwright test"
@@ -53,6 +54,7 @@
 		"prettier": "^3.8.3",
 		"prettier-plugin-svelte": "^4.1.0",
 		"prettier-plugin-tailwindcss": "^0.8.0",
+		"sharp": "^0.35.6",
 		"svelte": "^5.57.2",
 		"svelte-check": "^4.6.0",
 		"tailwindcss": "^4.3.0",
