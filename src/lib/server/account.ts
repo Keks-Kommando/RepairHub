@@ -17,6 +17,8 @@ import {
 	repairerProfile,
 	report,
 	requestImage,
+	listingImage,
+	serviceListing,
 	review,
 	user,
 	userAddress
@@ -64,6 +66,23 @@ export async function exportUserData(userId: string) {
 					inArray(
 						requestImage.requestId,
 						requests.map((r) => r.id)
+					)
+				)
+		: [];
+
+	const listings = await db
+		.select()
+		.from(serviceListing)
+		.where(eq(serviceListing.repairerId, userId))
+		.orderBy(asc(serviceListing.createdAt));
+	const listingPhotos = listings.length
+		? await db
+				.select()
+				.from(listingImage)
+				.where(
+					inArray(
+						listingImage.listingId,
+						listings.map((l) => l.id)
 					)
 				)
 		: [];
@@ -240,6 +259,17 @@ export async function exportUserData(userId: string) {
 			laeuftAbAm: r.expiresAt,
 			fotos: photos
 				.filter((p) => p.requestId === r.id)
+				.map((p) => (storageEnabled ? photoUrl(p.storagePath) : p.storagePath))
+		})),
+		leistungen: listings.map((l) => ({
+			titel: l.title,
+			beschreibung: l.description,
+			preisAbCent: l.priceFromCents,
+			uebergabe: l.handoverModes,
+			aktiv: l.isActive,
+			erstelltAm: l.createdAt,
+			fotos: listingPhotos
+				.filter((p) => p.listingId === l.id)
 				.map((p) => (storageEnabled ? photoUrl(p.storagePath) : p.storagePath))
 		})),
 		angebote: quotes.map(({ quote: q, requestTitle }) => ({
