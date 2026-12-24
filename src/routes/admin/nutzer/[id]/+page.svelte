@@ -121,6 +121,7 @@
 						</p>
 						<form method="post" action="?/password" use:enhance class="mt-4 flex flex-wrap gap-2">
 							<input
+								aria-label="Neues Passwort"
 								name="password"
 								type="text"
 								autocomplete="off"

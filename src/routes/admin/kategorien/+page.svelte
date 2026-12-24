@@ -27,7 +27,7 @@
 </p>
 
 {#if form?.message && !failedId && !failedCreateIn}
-	<p class="mt-4 rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+	<p class="mt-4 rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">{form.message}</p>
 {/if}
 
 {#snippet row(c: Row, index: number, count: number, isTop: boolean)}
@@ -164,6 +164,7 @@
 	<form method="post" action="?/create" use:enhance class="flex gap-2 {parentId ? 'pl-6' : ''}">
 		<input type="hidden" name="parentId" value={parentId ?? ''} />
 		<input
+			aria-label="Name der Kategorie"
 			name="name"
 			required
 			maxlength="60"

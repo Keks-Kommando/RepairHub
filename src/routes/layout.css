@@ -12,6 +12,10 @@
 	--color-edge: #313131;
 	--color-admin: #131209;
 
+	/* Tailwind's neutral-500 (#737373) is below 4.5:1 on these surfaces; this one passes on
+	   canvas, surface and raised (WCAG AA, R6). */
+	--color-neutral-500: #8f8f8f;
+
 	--ease-base: cubic-bezier(0.22, 1, 0.36, 1);
 	--default-transition-duration: 300ms;
 	--default-transition-timing-function: var(--ease-base);

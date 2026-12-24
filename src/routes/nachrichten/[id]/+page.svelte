@@ -196,9 +196,11 @@
 	<header class="flex items-center gap-3 border-b border-edge p-4">
 		<Avatar name={conversation.otherPartyName} image={conversation.otherPartyImage} />
 		<div class="min-w-0">
-			<a href="/nutzer/{conversation.otherPartyId}" class="font-semibold hover:underline">
-				{conversation.otherPartyName}
-			</a>
+			<h1 class="font-semibold">
+				<a href="/nutzer/{conversation.otherPartyId}" class="hover:underline">
+					{conversation.otherPartyName}
+				</a>
+			</h1>
 			<div class="text-sm text-neutral-400">
 				<a href="/anfragen/{conversation.requestId}" class="hover:underline">
 					{conversation.requestTitle}
@@ -296,7 +298,7 @@
 			<p class="mb-2 rounded-md bg-amber-400/10 p-2 text-xs text-amber-300">{contactInfoWarning}</p>
 		{/if}
 		{#if form?.message}
-			<p class="mb-2 text-sm text-red-400">{form.message}</p>
+			<p class="mb-2 text-sm text-red-400" role="alert">{form.message}</p>
 		{/if}
 		{#if imageProblem}
 			<p class="mb-2 text-sm text-red-400">{imageProblem}</p>
@@ -353,6 +355,7 @@
 				rows="2"
 				maxlength={data.maxLength}
 				placeholder="Nachricht schreiben …"
+				aria-label="Nachricht"
 				aria-describedby="composer-hint"
 				bind:value={body}
 				onkeydown={onKeydown}

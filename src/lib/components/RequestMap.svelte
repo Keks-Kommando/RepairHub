@@ -38,7 +38,13 @@
 		import('leaflet').then((mod) => {
 			if (cancelled) return;
 			L = mod.default ?? mod;
-			created = L.map(container).setView([51.2, 10.4], 6);
+			// No zoom/fade animations for people who asked the system for less motion.
+			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+			created = L.map(container, {
+				zoomAnimation: !still,
+				fadeAnimation: !still,
+				markerZoomAnimation: !still
+			}).setView([51.2, 10.4], 6);
 			L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 				maxZoom: 18,
 				attribution:

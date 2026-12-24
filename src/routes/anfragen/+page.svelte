@@ -49,13 +49,19 @@
 	{#if data.view === 'karte'}<input type="hidden" name="ansicht" value="karte" />{/if}
 	<div class="flex flex-wrap gap-2">
 		<input
+			aria-label="Anfragen durchsuchen"
 			type="search"
 			name="q"
 			value={data.filters.q}
 			placeholder="Suchen, z. B. Display, Reißverschluss …"
 			class="min-w-0 flex-1 rounded-md border-edge"
 		/>
-		<select name="kategorie" value={data.filters.categorySlug} class="rounded-md border-edge">
+		<select
+			name="kategorie"
+			value={data.filters.categorySlug}
+			aria-label="Kategorie"
+			class="rounded-md border-edge"
+		>
 			<option value="">Alle Kategorien</option>
 			{#each data.categories as cat (cat.id)}
 				<option value={cat.slug}>{cat.name}</option>
@@ -161,10 +167,10 @@
 		</button>
 	</div>
 	{#if data.filterError}
-		<p class="text-sm text-red-400">{data.filterError}</p>
+		<p class="text-sm text-red-400" role="alert">{data.filterError}</p>
 	{/if}
 	{#if data.locationError}
-		<p class="text-sm text-red-400">{data.locationError}</p>
+		<p class="text-sm text-red-400" role="alert">{data.locationError}</p>
 	{:else if data.origin}
 		<p class="text-xs text-neutral-400">
 			Entfernungen ab {data.origin.plz}
@@ -178,7 +184,7 @@
 
 {#if data.view === 'karte'}
 	<RequestMap requests={data.requests} origin={data.origin} radiusKm={data.filters.radiusKm} />
-	<p class="mt-2 text-sm text-neutral-400">
+	<p class="mt-2 text-sm text-neutral-400" role="status">
 		{data.requests.length === 0
 			? 'Keine passenden Anfragen gefunden.'
 			: `${data.requests.length} ${data.requests.length === 1 ? 'Anfrage' : 'Anfragen'}`}
@@ -188,6 +194,11 @@
 		· Positionen sind ungefähr (Mitte der PLZ).
 	</p>
 {:else if data.requests.length}
+	<h2 class="sr-only">Ergebnisse</h2>
+	<p class="sr-only" role="status">
+		{data.requests.length}
+		{data.requests.length === 1 ? 'Anfrage' : 'Anfragen'} gefunden
+	</p>
 	<div class="grid gap-3 sm:grid-cols-2">
 		{#each data.requests as request (request.id)}
 			<RequestCard {request} />

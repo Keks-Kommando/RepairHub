@@ -86,7 +86,9 @@
 					Bewertungen als Reparateur ({data.reviews.length})
 				</h2>
 				{#if form?.message}
-					<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+					<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">
+						{form.message}
+					</p>
 				{/if}
 				<ReviewList reviews={data.reviews} isAdmin={data.isAdmin} />
 			</section>

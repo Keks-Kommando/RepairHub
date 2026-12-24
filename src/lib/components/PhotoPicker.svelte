@@ -167,6 +167,6 @@
 	{/if}
 
 	{#each problems as problem, i (i)}
-		<p class="mt-1 text-sm text-red-400">{problem}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{problem}</p>
 	{/each}
 </div>

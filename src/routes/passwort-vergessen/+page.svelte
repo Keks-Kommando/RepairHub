@@ -40,7 +40,7 @@
 				/>
 			</label>
 			{#if form && 'message' in form}
-				<p class="text-sm text-red-400">{form.message}</p>
+				<p class="text-sm text-red-400" role="alert">{form.message}</p>
 			{/if}
 			<button
 				class="w-full rounded-md bg-emerald-400 py-2 font-semibold text-neutral-950 hover:bg-emerald-300"
