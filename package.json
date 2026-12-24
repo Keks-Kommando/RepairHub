@@ -24,6 +24,8 @@
 		"db:studio": "node --env-file-if-exists=.env ./node_modules/drizzle-kit/bin.cjs studio",
 		"admin:grant": "node --env-file-if-exists=.env scripts/make-admin.js",
 		"storage:setup": "node --env-file-if-exists=.env scripts/setup-storage.js",
+		"seed:demo": "node --import ./scripts/ts-hooks.mjs scripts/seed-demo.ts",
+		"demo:images": "node scripts/demo-images.mjs",
 		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",
 		"test:e2e": "playwright test"
 	},

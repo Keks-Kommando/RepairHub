@@ -42,12 +42,19 @@ import {
 	userAvatar
 } from '#lib/server/db/schema.ts';
 import { isTestRequest } from '#lib/server/test-data.ts';
+import { deleteUsersInTx, reopenRequests } from '#lib/server/test-accounts.ts';
+import { seedDemoData, wipeDemoData, type DemoDeps } from '#lib/server/demo-data/seed.ts';
 import { DomainError, failOnDomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { lookupPlz, plzLocation, UNKNOWN_PLZ } from '#lib/server/geo.ts';
 import { autoConfirmDate, releasePayout } from '#lib/server/orders.ts';
 import { refundPayment } from '#lib/server/payments.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
-import { deleteChatImages, deletePhotos } from '#lib/server/storage.ts';
+import {
+	deleteChatImages,
+	deletePhotos,
+	storageEnabled,
+	uploadPhoto
+} from '#lib/server/storage.ts';
 import { callStripe, stripeEnabled } from '#lib/server/stripe.ts';
 import {
 	QUOTE_MESSAGES,
@@ -466,18 +473,6 @@ async function chatImagePathsWhere(tx: Tx, condition: SQL | undefined) {
 		.innerJoin(conversation, eq(message.conversationId, conversation.id))
 		.where(condition);
 	return rows.map((r) => r.path);
-}
-
-/** Requests that lost their order go back to `open`, with the quotes that order had rejected. */
-async function reopenRequests(tx: Tx, requestIds: string[]) {
-	await tx
-		.update(repairRequest)
-		.set({ status: 'open' })
-		.where(and(inArray(repairRequest.id, requestIds), eq(repairRequest.status, 'assigned')));
-	await tx
-		.update(quote)
-		.set({ status: 'pending' })
-		.where(and(inArray(quote.requestId, requestIds), eq(quote.status, 'rejected')));
 }
 
 export async function listRequestsForAdmin(search: string, onlyTest: boolean) {
@@ -955,48 +950,62 @@ export async function generateTestRequests(actorId: string, count: number, owner
 	return { requests: count, quotes };
 }
 
-/** Removes the test account pool and everything they did (like a full user wipe each). */
+/**
+ * Removes every test account (the pool and the demo accounts) and everything they did, like a
+ * full user wipe each.
+ */
 export async function deleteTestAccounts(actorId: string) {
 	const testUsers = await db.select({ id: user.id }).from(user).where(eq(user.isTest, true));
 	const ids = testUsers.map((u) => u.id);
 	if (!ids.length) return 0;
-	let photoPaths: string[] = [];
-	let chatPaths: string[] = [];
-	await db.transaction(async (tx) => {
-		photoPaths = await photoPathsWhere(
-			tx,
-			inArray(
-				requestImage.requestId,
-				tx
-					.select({ id: repairRequest.id })
-					.from(repairRequest)
-					.where(inArray(repairRequest.customerId, ids))
-			)
-		);
-		chatPaths = await chatImagePathsWhere(
-			tx,
-			or(inArray(conversation.customerId, ids), inArray(conversation.repairerId, ids))
-		);
-		const orders = await tx
-			.select({ id: order.id, requestId: order.requestId, customerId: order.customerId })
-			.from(order)
-			.where(or(inArray(order.customerId, ids), inArray(order.repairerId, ids)));
-		if (orders.length) {
-			await tx.delete(order).where(
-				inArray(
-					order.id,
-					orders.map((o) => o.id)
-				)
-			);
-			const reopened = orders.filter((o) => !ids.includes(o.customerId)).map((o) => o.requestId);
-			if (reopened.length) await reopenRequests(tx, reopened);
-		}
-		await tx.delete(user).where(inArray(user.id, ids));
-	});
+	const { photoPaths, chatPaths } = await db.transaction((tx) => deleteUsersInTx(tx, ids));
 	await deletePhotos(photoPaths);
 	await deleteChatImages(chatPaths);
 	await logAction(actorId, 'Testkonten gelöscht', `${ids.length} Konten`);
 	return ids.length;
+}
+
+// ---------------------------------------------------------------------------
+// Demo data (#61)
+
+/** Pictures come from static/demo/ through the app itself, photos go to the photo bucket. */
+function demoDeps(fetch: typeof globalThis.fetch): DemoDeps {
+	return {
+		loadImage: async (name) => {
+			const res = await fetch(`/demo/${name}.webp`);
+			if (!res.ok) throw new Error(`Demo image ${name} not found (${res.status})`);
+			return new Uint8Array(await res.arrayBuffer());
+		},
+		uploadPhoto,
+		deletePhotos,
+		deleteChatImages
+	};
+}
+
+/** Creates the demo data, replacing an earlier set. `fetch` is the event's, for static/demo/. */
+export async function createDemoData(actorId: string, fetch: typeof globalThis.fetch) {
+	if (!storageEnabled) {
+		throw new DomainError('Für die Demo-Daten muss der Foto-Speicher eingerichtet sein.');
+	}
+	const counts = await seedDemoData(db, demoDeps(fetch));
+	await logAction(
+		actorId,
+		'Demo-Daten angelegt',
+		`${counts.users} Konten, ${counts.requests} Anfragen, ${counts.orders} Aufträge`,
+		{ ...counts }
+	);
+	return counts;
+}
+
+/** Removes the demo accounts with everything they did. Other test data and real users stay. */
+export async function deleteDemoData(actorId: string) {
+	const result = await wipeDemoData(db, { deletePhotos, deleteChatImages });
+	if (result.users) {
+		await logAction(actorId, 'Demo-Daten gelöscht', `${result.users} Konten`, {
+			dateien: result.files
+		});
+	}
+	return result;
 }
 
 export async function listUserOptions() {
