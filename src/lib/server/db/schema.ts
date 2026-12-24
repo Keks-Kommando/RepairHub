@@ -309,6 +309,44 @@ export const quote = pgTable(
 	]
 );
 
+// Swiping through requests (#62) and the Merkliste (#63): a repairer saves a request to quote on
+// later, or hides it from their own swipe stack. One row per repairer and request; both go when
+// either side is deleted. The primary key (user, request) also serves "my saved/hidden ones".
+export const savedRequest = pgTable(
+	'saved_request',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		requestId: uuid('request_id')
+			.notNull()
+			.references(() => repairRequest.id, { onDelete: 'cascade' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		primaryKey({ columns: [table.userId, table.requestId] }),
+		// Cascade on request delete.
+		index('saved_request_request_idx').on(table.requestId)
+	]
+);
+
+export const hiddenRequest = pgTable(
+	'hidden_request',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		requestId: uuid('request_id')
+			.notNull()
+			.references(() => repairRequest.id, { onDelete: 'cascade' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		primaryKey({ columns: [table.userId, table.requestId] }),
+		index('hidden_request_request_idx').on(table.requestId)
+	]
+);
+
 export const order = pgTable(
 	'order',
 	{
