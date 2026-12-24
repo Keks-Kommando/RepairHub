@@ -3,15 +3,15 @@ import { expect, test } from '@playwright/test';
 
 test('manifest is linked, valid and points at real icons', async ({ page, request }) => {
 	await page.goto('/');
-	const href = await page.locator('link[rel="manifest"]').getAttribute('href');
+	// SvelteKit writes asset links relative to the page (./manifest.webmanifest).
+	const abs = async (selector: string) =>
+		new URL((await page.locator(selector).getAttribute('href'))!, page.url()).pathname;
+	const href = await abs('link[rel="manifest"]');
 	expect(href).toBe('/manifest.webmanifest');
 	await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#181818');
-	await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
-		'href',
-		'/apple-touch-icon.png'
-	);
+	expect(await abs('link[rel="apple-touch-icon"]')).toBe('/apple-touch-icon.png');
 
-	const response = await request.get(href!);
+	const response = await request.get(href);
 	expect(response.ok()).toBe(true);
 	const manifest = await response.json();
 	expect(manifest).toMatchObject({

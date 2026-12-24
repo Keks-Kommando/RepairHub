@@ -4,20 +4,20 @@
 // login, sessions, Checkout redirects and the webhook/cron endpoints behave exactly as without it.
 import { self } from '$app/service-worker';
 import { immutable, assets } from '$app/manifest';
+import { version } from '$app/env';
 
 // Same for every user and versioned by the build, so safe to keep until the next deploy.
-const PRECACHE = [...immutable, ...assets].map((file) => file.path);
+// The manifest paths are relative to the base path (e.g. `_app/immutable/...`); the worker sits at
+// the base, so resolving them against its own URL gives the absolute pathnames requests carry.
+const PRECACHE = [...immutable, ...assets].map(
+	(file) => new URL(file.path, self.location.href).pathname
+);
 const PRECACHED = new Set(PRECACHE);
 
-/** Short hash of the file list: the build files carry content hashes, so each deploy differs. */
-function hash(text: string): string {
-	let h = 0;
-	for (let i = 0; i < text.length; i++) h = (Math.imul(31, h) + text.charCodeAt(i)) | 0;
-	return (h >>> 0).toString(36);
-}
-
 const CACHE_PREFIX = 'repairhub-';
-const CACHE = `${CACHE_PREFIX}${hash(PRECACHE.join('\n'))}`;
+// The build version (a timestamp per build by default), so a deploy that only changes the
+// contents of a static file (e.g. offline.html) still gets a fresh cache.
+const CACHE = `${CACHE_PREFIX}${version}`;
 const OFFLINE_PAGE = '/offline.html';
 
 self.addEventListener('install', (event) => {
