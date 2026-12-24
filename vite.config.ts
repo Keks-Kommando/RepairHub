@@ -18,6 +18,13 @@ export default defineConfig({
 	],
 	test: {
 		expect: { requireAssertions: true },
+		// `pnpm test --coverage`: server logic and the pure helpers next to it.
+		coverage: {
+			provider: 'v8',
+			include: ['src/lib/**/*.ts'],
+			exclude: ['src/lib/**/*.spec.ts', 'src/lib/server/db/**'],
+			reporter: ['text-summary', 'text']
+		},
 		projects: [
 			{
 				extends: './vite.config.ts',
