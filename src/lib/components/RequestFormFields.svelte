@@ -26,7 +26,7 @@
 
 {#snippet error(field: string)}
 	{#if errors[field]}
-		<p class="mt-1 text-sm text-red-400">{errors[field]}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{errors[field]}</p>
 	{/if}
 {/snippet}
 

@@ -245,7 +245,7 @@
 								class="mt-1 w-full rounded-md border-edge"></textarea>
 						</label>
 						{#if statementErrors.body}
-							<p class="text-red-400">{statementErrors.body}</p>
+							<p class="text-red-400" role="alert">{statementErrors.body}</p>
 						{/if}
 						<button class="rounded-md bg-raised px-3 py-2 font-semibold hover:bg-edge">
 							Senden
@@ -277,7 +277,9 @@
 								</option>
 							{/each}
 						</select>
-						{#if disputeErrors.reason}<p class="mt-1 text-red-400">{disputeErrors.reason}</p>{/if}
+						{#if disputeErrors.reason}<p class="mt-1 text-red-400" role="alert">
+								{disputeErrors.reason}
+							</p>{/if}
 					</label>
 					<label class="block">
 						<span class="font-medium">Was ist passiert? *</span>
@@ -289,7 +291,9 @@
 							maxlength={DISPUTE_TEXT_MAX}
 							class="mt-1 w-full rounded-md border-edge">{disputeValues.details}</textarea
 						>
-						{#if disputeErrors.details}<p class="mt-1 text-red-400">{disputeErrors.details}</p>{/if}
+						{#if disputeErrors.details}<p class="mt-1 text-red-400" role="alert">
+								{disputeErrors.details}
+							</p>{/if}
 					</label>
 					<button
 						class="rounded-md bg-amber-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-amber-300"
@@ -304,7 +308,9 @@
 			<h2 class="mb-3 text-lg font-semibold">Nächster Schritt</h2>
 
 			{#if form?.message}
-				<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+				<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">
+					{form.message}
+				</p>
 			{:else if data.paymentNotice === 'fehler' && order.status === 'awaiting_payment'}
 				<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400">
 					Die Zahlungsseite von Stripe ließ sich gerade nicht öffnen. Versuch es in einem Moment
@@ -427,6 +433,7 @@
 			{#if order.status === 'paid' && isCustomer && isShipping}
 				<form method="post" action="?/tracking" use:enhance class="mt-4 flex gap-2">
 					<input
+						aria-label="Sendungsnummer"
 						name="outboundTracking"
 						maxlength="100"
 						placeholder="Sendungsnummer"
@@ -444,6 +451,7 @@
 					</summary>
 					<form method="post" action="?/cancel" use:enhance class="mt-3 space-y-2">
 						<textarea
+							aria-label="Grund (optional)"
 							name="reason"
 							rows="2"
 							maxlength="500"
@@ -494,7 +502,7 @@
 									<label
 										class="cursor-pointer text-3xl leading-none {n <= (hovered || rating)
 											? 'text-amber-400'
-											: 'text-neutral-600'}"
+											: 'text-neutral-500'}"
 										onmouseenter={() => (hovered = n)}
 										onmouseleave={() => (hovered = 0)}
 									>

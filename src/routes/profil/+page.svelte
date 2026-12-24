@@ -108,7 +108,7 @@
 
 {#snippet repairerError(field: string)}
 	{#if repairerErrors[field]}
-		<p class="mt-1 text-sm text-red-400">{repairerErrors[field]}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{repairerErrors[field]}</p>
 	{/if}
 {/snippet}
 
@@ -132,7 +132,7 @@
 				class="mt-1 w-full rounded-md border-edge"
 			/>
 			{#if addressErrors[name('street')]}
-				<p class="mt-1 text-sm text-red-400">{addressErrors[name('street')]}</p>
+				<p class="mt-1 text-sm text-red-400" role="alert">{addressErrors[name('street')]}</p>
 			{/if}
 		</label>
 		<label class="block">
@@ -144,7 +144,7 @@
 				class="mt-1 w-full rounded-md border-edge"
 			/>
 			{#if addressErrors[name('houseNumber')]}
-				<p class="mt-1 text-sm text-red-400">{addressErrors[name('houseNumber')]}</p>
+				<p class="mt-1 text-sm text-red-400" role="alert">{addressErrors[name('houseNumber')]}</p>
 			{/if}
 		</label>
 	</div>
@@ -162,7 +162,7 @@
 
 {#snippet error(field: string)}
 	{#if errors[field]}
-		<p class="mt-1 text-sm text-red-400">{errors[field]}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{errors[field]}</p>
 	{/if}
 {/snippet}
 
@@ -206,6 +206,7 @@
 						bind:this={avatarInput}
 						type="file"
 						name="avatar"
+						aria-label="Profilbild auswählen"
 						accept="image/jpeg,image/png,image/webp,image/heic"
 						required
 						onchange={prepareAvatar}
@@ -224,9 +225,9 @@
 					</form>
 				{/if}
 				{#if form && 'message' in form && form.message}
-					<p class="text-sm text-red-400">{form.message}</p>
+					<p class="text-sm text-red-400" role="alert">{form.message}</p>
 				{:else if form && 'saved' in form && form.saved === 'avatar'}
-					<p class="text-sm text-emerald-400">Profilbild gespeichert.</p>
+					<p class="text-sm text-emerald-400" role="status">Profilbild gespeichert.</p>
 				{/if}
 			</div>
 		</div>
@@ -287,7 +288,7 @@
 				Speichern
 			</button>
 			{#if form && 'saved' in form && form.saved === 'profile'}
-				<span class="text-sm text-emerald-400">Gespeichert.</span>
+				<span class="text-sm text-emerald-400" role="status">Gespeichert.</span>
 			{/if}
 		</div>
 	</form>
@@ -352,7 +353,7 @@
 				Speichern
 			</button>
 			{#if form && 'saved' in form && form.saved === 'address'}
-				<span class="text-sm text-emerald-400">Gespeichert.</span>
+				<span class="text-sm text-emerald-400" role="status">Gespeichert.</span>
 			{/if}
 		</div>
 	</form>
@@ -548,7 +549,7 @@
 				Speichern
 			</button>
 			{#if form && 'saved' in form && form.saved === 'repairer'}
-				<span class="text-sm text-emerald-400">Gespeichert.</span>
+				<span class="text-sm text-emerald-400" role="status">Gespeichert.</span>
 			{/if}
 			{#if data.repairer.enabled}
 				<a

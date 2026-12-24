@@ -19,13 +19,13 @@
 
 {#snippet error(field: string)}
 	{#if errors[field]}
-		<p class="mt-1 text-sm text-red-400">{errors[field]}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{errors[field]}</p>
 	{/if}
 {/snippet}
 
 {#snippet savedNote(name: string, text: string)}
 	{#if saved === name}
-		<span class="text-sm text-emerald-400">{text}</span>
+		<span class="text-sm text-emerald-400" role="status">{text}</span>
 	{/if}
 {/snippet}
 
@@ -193,7 +193,7 @@
 					</p>
 				{/if}
 				{#if form?.form === 'google' && form.message}
-					<p class="text-sm text-red-400">{form.message}</p>
+					<p class="text-sm text-red-400" role="alert">{form.message}</p>
 				{/if}
 			{:else}
 				<p class="text-sm text-neutral-300">
@@ -319,7 +319,7 @@
 						/>
 					</label>
 					{#if form && 'form' in form && form.form === 'delete'}
-						<p class="text-sm text-red-300">{form.message}</p>
+						<p class="text-sm text-red-300" role="alert">{form.message}</p>
 					{/if}
 					<button
 						disabled={!isDeleteConfirmed(deleteWord)}

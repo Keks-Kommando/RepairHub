@@ -257,7 +257,7 @@
 							{disputeDecisionLabels[option]}
 						</label>
 					{/each}
-					{#if errors.decision}<p class="text-red-400">{errors.decision}</p>{/if}
+					{#if errors.decision}<p class="text-red-400" role="alert">{errors.decision}</p>{/if}
 				</fieldset>
 				{#if decision === 'partial_refund'}
 					<label class="block">
@@ -269,7 +269,7 @@
 							bind:value={refund}
 							class="mt-1 w-full rounded-md border-edge"
 						/>
-						{#if errors.refund}<p class="mt-1 text-red-400">{errors.refund}</p>{/if}
+						{#if errors.refund}<p class="mt-1 text-red-400" role="alert">{errors.refund}</p>{/if}
 					</label>
 				{/if}
 				{#if typeof preview === 'string'}
@@ -305,7 +305,7 @@
 						minlength="10"
 						maxlength={DISPUTE_TEXT_MAX}
 						class="mt-1 w-full rounded-md border-edge"></textarea>
-					{#if errors.note}<p class="mt-1 text-red-400">{errors.note}</p>{/if}
+					{#if errors.note}<p class="mt-1 text-red-400" role="alert">{errors.note}</p>{/if}
 				</label>
 				<button
 					class="w-full rounded-md bg-emerald-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-emerald-300"

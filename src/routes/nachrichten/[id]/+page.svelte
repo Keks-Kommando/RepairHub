@@ -99,9 +99,12 @@
 		}
 	}
 
-	function detach(index: number) {
+	async function detach(index: number) {
 		URL.revokeObjectURL(attachments[index].preview);
 		attachments = attachments.filter((_, i) => i !== index);
+		// The focused remove button is gone; keyboard users continue at "Bilder anhängen".
+		await tick();
+		fileInput?.focus();
 	}
 
 	// Lightbox: the images of one message, one shown big.
@@ -196,9 +199,11 @@
 	<header class="flex items-center gap-3 border-b border-edge p-4">
 		<Avatar name={conversation.otherPartyName} image={conversation.otherPartyImage} />
 		<div class="min-w-0">
-			<a href="/nutzer/{conversation.otherPartyId}" class="font-semibold hover:underline">
-				{conversation.otherPartyName}
-			</a>
+			<h1 class="font-semibold">
+				<a href="/nutzer/{conversation.otherPartyId}" class="hover:underline">
+					{conversation.otherPartyName}
+				</a>
+			</h1>
 			<div class="text-sm text-neutral-400">
 				<a href="/anfragen/{conversation.requestId}" class="hover:underline">
 					{conversation.requestTitle}
@@ -216,7 +221,15 @@
 		</div>
 	</header>
 
-	<div bind:this={list} class="flex-1 space-y-2 overflow-y-auto p-4">
+	<!-- A log: new messages from polling are read out; focusable so the keyboard can scroll it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div
+		bind:this={list}
+		role="log"
+		aria-label="Verlauf"
+		tabindex="0"
+		class="flex-1 space-y-2 overflow-y-auto p-4"
+	>
 		{#each messages as m, i (m.id)}
 			{@const mine = m.senderId === data.userId}
 			{#if i === 0 || !sameDay(messages[i - 1].createdAt, m.createdAt)}
@@ -297,10 +310,10 @@
 			<p class="mb-2 rounded-md bg-amber-400/10 p-2 text-xs text-amber-300">{contactInfoWarning}</p>
 		{/if}
 		{#if form?.message}
-			<p class="mb-2 text-sm text-red-400">{form.message}</p>
+			<p class="mb-2 text-sm text-red-400" role="alert">{form.message}</p>
 		{/if}
 		{#if imageProblem}
-			<p class="mb-2 text-sm text-red-400">{imageProblem}</p>
+			<p class="mb-2 text-sm text-red-400" role="alert">{imageProblem}</p>
 		{/if}
 		{#each attachments as a (a.path)}
 			<input type="hidden" name="images" value={a.path} />
@@ -354,6 +367,7 @@
 				rows="2"
 				maxlength={data.maxLength}
 				placeholder="Nachricht schreiben …"
+				aria-label="Nachricht"
 				aria-describedby="composer-hint"
 				bind:value={body}
 				onkeydown={onKeydown}
@@ -375,7 +389,10 @@
 	<!-- Lightbox (#40): click outside or Esc closes, arrows step through the message's images. -->
 	<dialog
 		bind:this={dialog}
-		onclose={() => (lightbox = null)}
+		onclose={() => {
+			// The close event comes a moment later; reopened by then (fast Esc + Enter), keep it.
+			if (!dialog?.open) lightbox = null;
+		}}
 		onkeydown={onLightboxKey}
 		onclick={(e) => e.target === dialog && dialog?.close()}
 		class="m-auto max-h-[92dvh] max-w-[92vw] bg-transparent p-0 backdrop:bg-black/85"

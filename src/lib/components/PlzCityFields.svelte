@@ -65,7 +65,7 @@
 		class="mt-1 w-full rounded-md border-edge"
 	/>
 	{#if plzError}
-		<p class="mt-1 text-sm text-red-400">{plzError}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{plzError}</p>
 	{:else if unknown}
 		<p class="mt-1 text-sm text-amber-300">Diese PLZ kennen wir nicht.</p>
 	{/if}
@@ -88,6 +88,6 @@
 		{/each}
 	</datalist>
 	{#if cityError}
-		<p class="mt-1 text-sm text-red-400">{cityError}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{cityError}</p>
 	{/if}
 </label>

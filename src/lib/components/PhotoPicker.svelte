@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { PHOTO_MAX_ORIGINAL_BYTES, shrinkPhoto } from '#lib/images.ts';
 
 	let {
@@ -86,10 +87,13 @@
 		}
 	}
 
-	function remove(index: number) {
+	async function remove(index: number) {
 		const removed = photos[index];
 		photos = photos.filter((_, i) => i !== index);
 		if (removed.url.startsWith('blob:')) URL.revokeObjectURL(removed.url);
+		// The focused button is gone with its photo; keyboard users continue at "Fotos hinzufügen".
+		await tick();
+		input?.focus();
 	}
 
 	function moveToFront(index: number) {
@@ -166,7 +170,10 @@
 		</label>
 	{/if}
 
+	<p class="sr-only" role="status">
+		{busy ? `Lade ${uploading} ${uploading === 1 ? 'Foto' : 'Fotos'} hoch` : ''}
+	</p>
 	{#each problems as problem, i (i)}
-		<p class="mt-1 text-sm text-red-400">{problem}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{problem}</p>
 	{/each}
 </div>

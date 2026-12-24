@@ -47,7 +47,7 @@
 			/>
 		</label>
 		{#if form?.message}
-			<p class="text-sm text-red-400">{form.message}</p>
+			<p class="text-sm text-red-400" role="alert">{form.message}</p>
 		{/if}
 		<button
 			class="w-full rounded-md bg-emerald-400 py-2 font-semibold text-neutral-950 hover:bg-emerald-300"
@@ -63,7 +63,7 @@
 	{/if}
 	<p class="mt-4 text-center text-sm text-neutral-300">
 		Noch kein Konto?
-		<a href="/registrieren{page.url.search}" class="text-emerald-400 hover:underline"
+		<a href="/registrieren{page.url.search}" class="text-emerald-400 underline underline-offset-2"
 			>Registrieren</a
 		>
 	</p>

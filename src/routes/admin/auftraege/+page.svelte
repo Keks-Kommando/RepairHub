@@ -12,7 +12,12 @@
 <h1 class="text-3xl font-semibold tracking-tight">Aufträge</h1>
 
 <form method="get" class="mt-4 flex gap-2">
-	<select name="status" value={data.status ?? ''} class="rounded-md border-edge text-sm">
+	<select
+		name="status"
+		value={data.status ?? ''}
+		aria-label="Status"
+		class="rounded-md border-edge text-sm"
+	>
 		<option value="">Alle Status</option>
 		{#each Object.entries(orderStatusLabels) as [value, label] (value)}
 			<option {value}>{label}</option>

@@ -15,13 +15,26 @@
 	import Bell from 'phosphor-svelte/lib/Bell';
 	import EnvelopeSimple from 'phosphor-svelte/lib/EnvelopeSimple';
 	import type { LayoutProps } from './$types';
+	import { setContext } from 'svelte';
 
 	let { data, children }: LayoutProps = $props();
+
+	// Phosphor icons render as role="img" without a name. Every icon here sits next to text or
+	// inside a labelled control, so hide them all from screen readers (phosphor's context key).
+	setContext(Symbol.for('phosphor-svelte:ctx'), { 'aria-hidden': 'true' });
 
 	const UNREAD_POLL_INTERVAL_MS = 30_000;
 	const loggedIn = $derived(Boolean(data.user));
 
 	let menuOpen = $state(false);
+	let menuButton: HTMLButtonElement | undefined = $state();
+
+	/** Esc closes the mobile menu and puts focus back on its button. */
+	function onKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !menuOpen) return;
+		menuOpen = false;
+		menuButton?.focus();
+	}
 
 	const links = $derived([
 		{ href: '/anfragen', label: 'Anfragen' },
@@ -73,6 +86,8 @@
 	/>
 	<meta property="og:type" content="website" />
 </svelte:head>
+
+<svelte:window onkeydown={onKeydown} />
 
 {#snippet unread(count: number | undefined)}
 	{#if count}
@@ -218,6 +233,7 @@
 					</a>
 				{/if}
 				<button
+					bind:this={menuButton}
 					class="relative flex size-9 items-center justify-center rounded-md text-neutral-300 hover:bg-raised lg:hidden"
 					aria-expanded={menuOpen}
 					aria-controls="mobile-menu"
@@ -287,7 +303,7 @@
 		</div>
 	</header>
 
-	<main id="inhalt" class="mx-auto w-full max-w-6xl flex-1 px-4 pt-10 pb-24">
+	<main id="inhalt" inert={menuOpen} class="mx-auto w-full max-w-6xl flex-1 px-4 pt-10 pb-24">
 		{#if data.verifyEmail}
 			<div
 				class="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-amber-400/10 p-4 text-sm ring-1 ring-amber-400/30"
@@ -319,13 +335,13 @@
 						Link erneut senden
 					</button>
 				</form>
-				{#if verifyNote}<p class="w-full text-amber-100">{verifyNote}</p>{/if}
+				<p class="w-full text-amber-100 empty:hidden" role="status">{verifyNote}</p>
 			</div>
 		{/if}
 		{@render children()}
 	</main>
 
-	<footer class="border-t border-edge">
+	<footer class="border-t border-edge" inert={menuOpen}>
 		<div
 			class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-8 pb-12 text-sm text-neutral-500"
 		>

@@ -43,7 +43,7 @@
 			<RequestFormFields categories={data.categories} {values} {errors} bind:photos bind:busy />
 
 			{#if form?.message}
-				<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+				<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">{form.message}</p>
 			{/if}
 
 			<button
@@ -77,7 +77,7 @@
 					Erscheint mit Datum unter deiner Beschreibung.
 				</span>
 				{#if errors.addendum}
-					<p class="mt-1 text-sm text-red-400">{errors.addendum}</p>
+					<p class="mt-1 text-sm text-red-400" role="alert">{errors.addendum}</p>
 				{/if}
 			</label>
 
@@ -87,12 +87,12 @@
 					<PhotoPicker bind:photos bind:busy max={MAX_PHOTOS} />
 				</div>
 				{#if errors.photos}
-					<p class="mt-1 text-sm text-red-400">{errors.photos}</p>
+					<p class="mt-1 text-sm text-red-400" role="alert">{errors.photos}</p>
 				{/if}
 			</div>
 
 			{#if form?.message}
-				<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+				<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">{form.message}</p>
 			{/if}
 
 			<button
