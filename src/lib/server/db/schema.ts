@@ -149,7 +149,11 @@ export const repairRequest = pgTable(
 		index('repair_request_status_created_idx').on(table.status, table.createdAt),
 		index('repair_request_customer_idx').on(table.customerId),
 		index('repair_request_location_idx').using('gist', table.location),
-		index('repair_request_search_idx').using('gin', table.searchVector)
+		index('repair_request_search_idx').using('gin', table.searchVector),
+		// Maintenance cron: open requests whose time ran out.
+		index('repair_request_open_expires_idx')
+			.on(table.expiresAt)
+			.where(sql`${table.status} = 'open'`)
 	]
 );
 
@@ -202,6 +206,12 @@ export const quote = pgTable(
 			.on(table.requestId, table.repairerId)
 			.where(sql`${table.status} = 'pending'`),
 		index('quote_repairer_idx').on(table.repairerId),
+		// Quotes of one request (owner view, "has quotes", cascade on request delete).
+		index('quote_request_idx').on(table.requestId, table.createdAt),
+		// Maintenance cron: pending quotes past their validity.
+		index('quote_pending_valid_until_idx')
+			.on(table.validUntil)
+			.where(sql`${table.status} = 'pending'`),
 		check('quote_price_positive', sql`${table.priceCents} > 0`)
 	]
 );
@@ -248,6 +258,9 @@ export const order = pgTable(
 	(table) => [
 		index('order_customer_idx').on(table.customerId),
 		index('order_repairer_idx').on(table.repairerId),
+		index('order_request_idx').on(table.requestId),
+		// Maintenance cron scans by status (unpaid, auto-confirm, held payouts).
+		index('order_status_idx').on(table.status),
 		check('order_price_positive', sql`${table.priceCents} > 0`),
 		check(
 			'order_money_adds_up',
@@ -443,6 +456,10 @@ export const notification = pgTable(
 	},
 	(table) => [
 		index('notification_user_created_idx').on(table.userId, table.createdAt),
+		// Unread badge, loaded on every page.
+		index('notification_unread_idx')
+			.on(table.userId)
+			.where(sql`${table.readAt} is null`),
 		uniqueIndex('notification_unread_group_idx')
 			.on(table.userId, table.groupKey)
 			.where(sql`${table.readAt} is null and ${table.groupKey} is not null`)

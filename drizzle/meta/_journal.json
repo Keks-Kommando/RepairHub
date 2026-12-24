@@ -155,6 +155,13 @@
       "when": 1797391270566,
       "tag": "0021_verification_required",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798094584172,
+      "tag": "0024_perf_indexes",
+      "breakpoints": true
     }
   ]
 }
