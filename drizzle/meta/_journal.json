@@ -169,6 +169,13 @@
       "when": 1798083992428,
       "tag": "0023_service_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798094584172,
+      "tag": "0024_perf_indexes",
+      "breakpoints": true
     }
   ]
 }

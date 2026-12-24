@@ -247,6 +247,7 @@
 										src="/api/chat-images/{imageId}"
 										alt="Bild {index + 1}"
 										loading="lazy"
+										decoding="async"
 										class="size-full max-h-64 object-cover {m.imageIds.length === 1
 											? 'max-w-64'
 											: 'aspect-square w-32'}"

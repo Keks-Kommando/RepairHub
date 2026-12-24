@@ -126,6 +126,9 @@
 												src="/api/chat-images/{imageId}"
 												alt="Bild aus dem Chat"
 												loading="lazy"
+												decoding="async"
+												width="96"
+												height="96"
 												class="size-24 rounded-md object-cover"
 											/>
 										</a>

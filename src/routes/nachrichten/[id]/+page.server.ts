@@ -22,8 +22,10 @@ export const load: PageServerLoad = async (event) => {
 	const conversation = await getConversationForUser(event.params.id, user.id);
 	if (!conversation) error(404, 'Unterhaltung nicht gefunden');
 
-	const messages = await listMessages(conversation.id);
-	await markRead(conversation.id, user.id);
+	const [messages] = await Promise.all([
+		listMessages(conversation.id),
+		markRead(conversation.id, user.id)
+	]);
 
 	return { conversation, messages, userId: user.id, maxLength: MAX_LENGTH };
 };
