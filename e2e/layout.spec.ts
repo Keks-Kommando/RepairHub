@@ -387,3 +387,51 @@ test('logged-in pages do not scroll sideways on a phone', async () => {
 		await test.step(name, () => check(who, path(), name, after));
 	}
 });
+
+// #56 legal pages: public, so checked logged out, on phones and on a desktop width. Each one
+// carries the draft note and is linked from the footer.
+const LEGAL = [
+	['/agb', 'Allgemeine Geschäftsbedingungen'],
+	['/datenschutz', 'Datenschutzerklärung'],
+	['/cookies', 'Cookie-Hinweis'],
+	['/impressum', 'Impressum']
+] as const;
+
+test('legal pages render on phone and desktop without sideways scroll', async ({ browser }) => {
+	const context = await browser.newContext({ ...test.info().project.use, viewport: PHONES[0] });
+	const page = await context.newPage();
+	for (const [path, title] of LEGAL) {
+		await test.step(path, async () => {
+			for (const size of [...PHONES, { width: 1280, height: 800 }]) {
+				await page.setViewportSize(size);
+				await go(page, path);
+				await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+				await expect(page.getByRole('complementary', { name: 'Hinweis' })).toContainText(
+					'Schulprojekt'
+				);
+				const footer = page.getByRole('navigation', { name: 'Rechtliches' });
+				for (const [href] of LEGAL) await expect(footer.locator(`a[href="${href}"]`)).toBeVisible();
+				const result = await overflow(page);
+				expect
+					.soft(
+						result.scroll,
+						`${path} at ${size.width}px scrolls sideways:\n${result.out.join('\n')}`
+					)
+					.toBeLessThanOrEqual(result.width);
+				if (SCREENS) {
+					mkdirSync(SCREENS, { recursive: true });
+					await page.screenshot({
+						path: `${SCREENS}/${size.width}-legal${path.replace('/', '-')}.png`,
+						fullPage: true
+					});
+				}
+			}
+		});
+	}
+	// Sign-up names AGB and Datenschutz right above the form's end.
+	await go(page, '/registrieren');
+	const consent = page.locator('p', { hasText: 'Mit der Registrierung akzeptierst du' });
+	await expect(consent.locator('a[href="/agb"]')).toBeVisible();
+	await expect(consent.locator('a[href="/datenschutz"]')).toBeVisible();
+	await context.close();
+});
