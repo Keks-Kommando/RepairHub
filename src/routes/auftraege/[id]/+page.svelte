@@ -338,8 +338,9 @@
 							</button>
 						</form>
 						<p class="mt-3 text-xs text-neutral-400">
-							Es gelten die <a href="/agb" class="text-emerald-400 hover:underline">AGB</a>, u. a.
-							zu Stornierung, automatischer Bestätigung nach 7 Tagen und Streitfällen.
+							Es gelten die <a href="/agb" class="text-emerald-400 underline underline-offset-2"
+								>AGB</a
+							>, u. a. zu Stornierung, automatischer Bestätigung nach 7 Tagen und Streitfällen.
 						</p>
 					{/if}
 				{:else}

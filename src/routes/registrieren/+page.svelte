@@ -65,9 +65,11 @@
 	{/if}
 	<p class="mt-4 text-center text-xs text-neutral-400">
 		Mit der Registrierung akzeptierst du die
-		<a href="/agb" class="text-emerald-400 hover:underline">AGB</a>. Wie wir mit deinen Daten
-		umgehen, steht in der
-		<a href="/datenschutz" class="text-emerald-400 hover:underline">Datenschutzerklärung</a>.
+		<a href="/agb" class="text-emerald-400 underline underline-offset-2">AGB</a>. Wie wir mit deinen
+		Daten umgehen, steht in der
+		<a href="/datenschutz" class="text-emerald-400 underline underline-offset-2"
+			>Datenschutzerklärung</a
+		>.
 	</p>
 	<p class="mt-4 text-center text-sm text-neutral-300">
 		Schon registriert?

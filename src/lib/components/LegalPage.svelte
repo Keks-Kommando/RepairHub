@@ -78,10 +78,10 @@
 		padding: 0 0.25rem;
 		color: var(--color-amber-200);
 	}
+	/* Links in running text are underlined, so they don't rely on colour alone (WCAG 1.4.1). */
 	.legal :global(a) {
 		color: var(--color-emerald-400);
-	}
-	.legal :global(a:hover) {
 		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 </style>
