@@ -2,6 +2,8 @@ import type { Actions, PageServerLoad } from './$types';
 import { DomainError } from '#lib/server/errors.ts';
 import {
 	confirmOwnPassword,
+	createDemoData,
+	deleteDemoData,
 	deleteTestAccounts,
 	field,
 	generateTestRequests,
@@ -13,7 +15,12 @@ import {
 
 export const load: PageServerLoad = async (event) => {
 	const me = requireSuperAdmin(event);
-	return { users: await listUserOptions(), myId: me.id };
+	const users = await listUserOptions();
+	return {
+		users,
+		myId: me.id,
+		demoAccounts: users.filter((u) => u.isTest && u.id.startsWith('demo-')).length
+	};
 };
 
 export const actions: Actions = {
@@ -46,5 +53,15 @@ export const actions: Actions = {
 		superAction(event, async (actor) => {
 			const n = await deleteTestAccounts(actor.id);
 			return n ? `${n} Testkonten gelöscht.` : 'Es gab keine Testkonten.';
+		}),
+	createDemo: (event) =>
+		superAction(event, async (actor) => {
+			const c = await createDemoData(actor.id, event.fetch);
+			return `Demo-Daten angelegt: ${c.users} Konten, ${c.requests} Anfragen, ${c.orders} Aufträge, ${c.listings} Leistungen, ${c.photos} Fotos.`;
+		}),
+	deleteDemo: (event) =>
+		superAction(event, async (actor) => {
+			const r = await deleteDemoData(actor.id);
+			return r.users ? `Demo-Daten gelöscht (${r.users} Konten).` : 'Es gab keine Demo-Daten.';
 		})
 };

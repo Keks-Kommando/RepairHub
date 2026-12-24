@@ -66,6 +66,17 @@ export function createPhotoUploads(userId: string, types: PhotoType[]) {
 	);
 }
 
+/** Server-side upload of a WebP photo to `path` (demo data, #61): signed upload URL, then PUT. */
+export async function uploadPhoto(path: string, bytes: Uint8Array) {
+	const [{ uploadUrl }] = await createUploads(STORAGE_BUCKET, [path]);
+	const res = await fetch(uploadUrl, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'image/webp' },
+		body: new Uint8Array(bytes)
+	});
+	if (!res.ok) throw new Error(`Storage upload failed: ${res.status} ${await res.text()}`);
+}
+
 /**
  * Checks that an uploaded photo exists, really is an image of the type its name says, and is
  * within the size limit. Reads only the first 16 bytes.

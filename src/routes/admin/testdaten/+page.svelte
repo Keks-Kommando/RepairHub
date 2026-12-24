@@ -4,11 +4,13 @@
 	import FormResult from '#lib/components/admin/FormResult.svelte';
 	import OwnPassword from '#lib/components/admin/OwnPassword.svelte';
 	import Flask from 'phosphor-svelte/lib/Flask';
+	import Storefront from 'phosphor-svelte/lib/StorefrontIcon';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	let busy = $state(false);
+	let demoBusy = $state(false);
 	let scope = $state<'test' | 'all'>('test');
 	const card = 'rounded-xl bg-surface p-6';
 	const button = 'tap inline-flex justify-center rounded-md px-3 py-2 text-sm font-semibold';
@@ -122,15 +124,58 @@
 	</section>
 
 	<section class={card}>
+		<h2 class="text-lg font-semibold">Demo-Daten für die Präsentation</h2>
+		<p class="mt-1 text-sm text-neutral-400">
+			Ein belebter Marktplatz rund um Traunstein und den Chiemgau: 8 Kunden, 6 Reparateure mit
+			Profil und Leistungen, offene Anfragen mit Fotos und Angeboten, Aufträge in jedem Status,
+			Chats und Bewertungen. Ohne Stripe. Erneutes Anlegen ersetzt die alten Demo-Daten.
+		</p>
+		<p class="mt-2 text-sm text-neutral-400">
+			{data.demoAccounts ? `${data.demoAccounts} Demo-Konten vorhanden.` : 'Noch keine Demo-Daten.'}
+		</p>
+		<div class="mt-4 flex flex-wrap gap-3">
+			<form
+				method="post"
+				action="?/createDemo"
+				use:enhance={() => {
+					demoBusy = true;
+					return async ({ update }) => {
+						await update({ reset: false });
+						demoBusy = false;
+					};
+				}}
+			>
+				<button
+					disabled={demoBusy}
+					class="{button} items-center gap-2 bg-emerald-400 text-neutral-950 hover:bg-emerald-300 disabled:opacity-60"
+				>
+					<Storefront size={16} weight="bold" />
+					{demoBusy ? 'Wird angelegt …' : data.demoAccounts ? 'Neu anlegen' : 'Anlegen'}
+				</button>
+			</form>
+			{#if data.demoAccounts}
+				<form method="post" action="?/deleteDemo" use:enhance>
+					<ConfirmButton
+						label="Demo-Daten löschen"
+						message="Alle Demo-Konten mit ihren Anfragen, Leistungen, Aufträgen, Chats, Bewertungen und Fotos löschen? Andere Testdaten und echte Nutzer bleiben."
+						class="{button} bg-raised hover:bg-edge"
+					/>
+				</form>
+			{/if}
+		</div>
+	</section>
+
+	<section class={card}>
 		<h2 class="text-lg font-semibold">Testkonten</h2>
 		<p class="mt-1 text-sm text-neutral-400">
-			{data.users.filter((u) => u.isTest).length} Testkonten (6 Kunden, 4 Reparateure). Sie entstehen
-			beim ersten Erzeugen und werden wiederverwendet. Über „Nutzer“ kannst du dich als sie anmelden.
+			{data.users.filter((u) => u.isTest).length} Testkonten (6 Kunden, 4 Reparateure, dazu die Demo-Konten).
+			Sie entstehen beim ersten Erzeugen und werden wiederverwendet. Über „Nutzer“ kannst du dich als
+			sie anmelden.
 		</p>
 		<form method="post" action="?/deleteAccounts" use:enhance class="mt-4">
 			<ConfirmButton
 				label="Testkonten löschen"
-				message="Alle Testkonten mit ihren Anfragen, Angeboten und Aufträgen löschen?"
+				message="Alle Testkonten (auch die Demo-Konten) mit ihren Anfragen, Angeboten und Aufträgen löschen?"
 				class="{button} bg-raised hover:bg-edge"
 			/>
 		</form>
