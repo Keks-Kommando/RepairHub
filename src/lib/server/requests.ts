@@ -127,8 +127,8 @@ export async function listOpenRequests(filters: {
 	withCover?: boolean;
 	/**
 	 * The swipe stack of this repairer (#62): leaves out their own requests, ones they hid or
-	 * saved to the Merkliste, ones they already have an open or accepted quote on, and ones an
-	 * admin hid after a report.
+	 * saved to the Merkliste, and ones they already have an open or accepted quote on. (Requests an
+	 * admin hid after a report are left out of every list.)
 	 */
 	forRepairerId?: string;
 }) {
@@ -138,7 +138,9 @@ export async function listOpenRequests(filters: {
 		// Requests of banned users are hidden (Technical.md 9), and come back on unban.
 		isNull(user.bannedAt),
 		// Direct requests (#35) never show up in browse, search or the map; see request-visibility.ts.
-		eq(repairRequest.visibility, 'public')
+		eq(repairRequest.visibility, 'public'),
+		// Hidden by an admin after a report (#52): its detail page 404s, so no list shows it either.
+		isNull(repairRequest.hiddenAt)
 	];
 
 	if (filters.categorySlug) {
@@ -246,7 +248,6 @@ export async function listOpenRequests(filters: {
 function swipeableFor(repairerId: string): SQL {
 	return and(
 		ne(repairRequest.customerId, repairerId),
-		isNull(repairRequest.hiddenAt),
 		sql`not exists (select 1 from ${hiddenRequest} h where h.request_id = ${repairRequest.id} and h.user_id = ${repairerId})`,
 		sql`not exists (select 1 from ${savedRequest} s where s.request_id = ${repairRequest.id} and s.user_id = ${repairerId})`,
 		sql`not exists (select 1 from ${quote} q where q.request_id = ${repairRequest.id} and q.repairer_id = ${repairerId} and q.status in ('pending', 'accepted'))`

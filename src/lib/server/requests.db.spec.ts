@@ -80,6 +80,27 @@ describeDb('listOpenRequests (what repairers see)', () => {
 		expect(ids(await listOpenRequests({}))).toEqual([open.id]);
 	});
 
+	it('leaves out requests an admin hid after a report, in browse, search and the map (#52)', async () => {
+		const customer = await createUser();
+		const berlin = { lat: 52.52, lng: 13.405 };
+		const visible = await createRequest(customer.id, { title: 'Toaster sichtbar' });
+		// Open on purpose: hiding closes a request too, but the list must not rely on that.
+		await createRequest(customer.id, { title: 'Toaster gemeldet', hiddenAt: new Date() });
+		await db.update(repairRequest).set({ location: pointOf(berlin) });
+		expect(ids(await listOpenRequests({}))).toEqual([visible.id]);
+		expect(ids(await listOpenRequests({ q: 'Toaster' }))).toEqual([visible.id]);
+		expect(ids(await listOpenRequests({ customerId: customer.id }))).toEqual([visible.id]);
+		expect(
+			ids(
+				await listOpenRequests({
+					withCover: false,
+					sort: 'naechste',
+					distance: { origin: berlin, radiusKm: 10, includeShipping: false }
+				})
+			)
+		).toEqual([visible.id]);
+	});
+
 	it('hides a request the moment it expires, even before the cron run', async () => {
 		const customer = await createUser();
 		const r = await createRequest(customer.id, { expiresAt: daysFromNow(1) });

@@ -28,7 +28,7 @@ export default defineConfig({
 			use: { ...devices['Desktop Chrome'] }
 		},
 		{
-			// Flows 1–3 once more on a phone-sized screen (Chromium with iPhone metrics), plus the
+			// Flows 1–5 once more on a phone-sized screen (Chromium with iPhone metrics), plus the
 			// sideways-scroll guard for every logged-in page (#59), and swiping (#62).
 			name: 'mobile',
 			testMatch: /(marketplace|layout|swipe)\.spec\.ts/,

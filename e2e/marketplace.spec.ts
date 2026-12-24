@@ -1,5 +1,5 @@
 // Flows 1–5 (#58): the marketplace from sign-up to reviews, as two people would click through it.
-// Serial: each step builds on the one before. Flows 1–3 also run on the mobile project.
+// Serial: each step builds on the one before. All five flows also run on the mobile project.
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { email, go, photoFixture, signUp, sql, storedFiles } from './helpers.ts';
 
@@ -12,8 +12,6 @@ let requestUrl: string;
 let orderUrl: string;
 let customerPage: Page;
 let repairerPage: Page;
-
-const isMobile = () => test.info().project.name === 'mobile';
 
 async function newPage(browser: Browser) {
 	const project = test.info().project.use;
@@ -167,7 +165,6 @@ test('3 · the customer compares, accepts, the order is paid and addresses are v
 });
 
 test('4 · chat both ways and the notification bell', async () => {
-	test.skip(isMobile(), 'Flows 4–5 run on desktop only.');
 	const bell = (page: Page) => page.getByRole('link', { name: /Benachrichtigungen/ });
 
 	await go(repairerPage, orderUrl);
@@ -181,6 +178,7 @@ test('4 · chat both ways and the notification bell', async () => {
 	await expect(repairerPage.getByText('Schick mir die Maschine gerne zu.')).toBeVisible();
 
 	await go(customerPage, '/');
+	await expect(bell(customerPage)).toBeVisible();
 	await expect(bell(customerPage)).toHaveAccessibleName(/Benachrichtigungen, [1-9]\d* ungelesen/);
 	await go(customerPage, chatUrl);
 	await expect(customerPage.getByText('Schick mir die Maschine gerne zu.')).toBeVisible();
@@ -195,7 +193,6 @@ test('4 · chat both ways and the notification bell', async () => {
 });
 
 test('5 · start → repaired → confirmed, then both review', async () => {
-	test.skip(isMobile(), 'Flows 4–5 run on desktop only.');
 	await go(repairerPage, orderUrl);
 	await repairerPage.getByRole('button', { name: 'Gerät erhalten – Reparatur beginnen' }).click();
 	await expect(repairerPage.getByText(/In Arbeit|In Reparatur/).first()).toBeVisible();

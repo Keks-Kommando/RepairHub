@@ -10,6 +10,10 @@ on:
     branches: [testing]
   workflow_dispatch:
 
+# Read-only token: the workflow needs no repository secret and writes nothing back.
+permissions:
+  contents: read
+
 concurrency:
   group: e2e-${{ github.ref }}
   cancel-in-progress: true

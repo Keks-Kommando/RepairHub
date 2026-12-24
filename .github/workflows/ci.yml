@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# Read-only token: the workflow needs no repository secret and writes nothing back.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -12,6 +16,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Local Postgres for the DB unit tests (*.db.spec.ts, src/test/db-global-setup.ts).
     services:
       db:
