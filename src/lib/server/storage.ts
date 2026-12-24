@@ -4,6 +4,9 @@
 // Chat images (#40) are private: they sit in a private bucket and are only handed out as
 // short-lived signed URLs to the two participants and admins (/api/chat-images/[id]).
 import { CHAT_BUCKET, SUPABASE_SECRET_KEY, SUPABASE_URL, STORAGE_BUCKET } from '$app/env/private';
+import { inArray } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { listingImage, requestImage } from '#lib/server/db/schema.ts';
 import { DomainError } from '#lib/server/errors.ts';
 import { thumbPathOf, withThumbPaths } from '#lib/photo-paths.ts';
 export { MAX_PHOTOS as MAX_REQUEST_PHOTOS } from '#lib/schemas/request.ts';
@@ -110,9 +113,31 @@ async function verifyImage(bucket: string, path: string): Promise<boolean> {
 	return isType && total <= PHOTO_MAX_BYTES;
 }
 
+export const PHOTO_IN_USE = 'Ein Foto gehört schon zu einer anderen Anfrage oder Leistung.';
+
 /**
- * Checks photos the user just uploaded: own upload folder, and the file is a real WebP image.
- * Photos already attached (to the request or listing) (`known`) are not checked again.
+ * Of these photo paths, the ones a request or a listing already uses. Both tables share the
+ * bucket, and each row's file is deleted when the row goes, so one file may only have one row.
+ */
+export async function photosInUse(paths: string[]): Promise<Set<string>> {
+	if (!paths.length) return new Set();
+	const rows = await db
+		.select({ path: requestImage.storagePath })
+		.from(requestImage)
+		.where(inArray(requestImage.storagePath, paths))
+		.union(
+			db
+				.select({ path: listingImage.storagePath })
+				.from(listingImage)
+				.where(inArray(listingImage.storagePath, paths))
+		);
+	return new Set(rows.map((r) => r.path));
+}
+
+/**
+ * Checks photos the user just uploaded: own upload folder, not used by any request or listing
+ * yet (else removing it from one would delete the other's file), and the file is a real WebP
+ * image. Photos already attached (to the request or listing) (`known`) are not checked again.
  * Returns the new photos whose thumbnail arrived too (a missing one is fine: cards then load
  * the original).
  */
@@ -123,6 +148,7 @@ export async function verifyNewPhotos(
 ): Promise<Set<string>> {
 	const fresh = paths.filter((p) => !known.has(p));
 	if (fresh.some((p) => !isOwnPhotoPath(p, userId))) throw new DomainError('Ungültiges Foto.');
+	if ((await photosInUse(fresh)).size) throw new DomainError(PHOTO_IN_USE);
 	const [ok, thumbs] = await Promise.all([
 		Promise.all(fresh.map(verifyPhoto)),
 		Promise.all(fresh.map((p) => verifyPhoto(thumbPathOf(p))))

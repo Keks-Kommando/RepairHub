@@ -49,6 +49,9 @@ vi.mock('#lib/server/storage.ts', async (importOriginal) => {
 			if (fresh.some((p) => !actual.isOwnPhotoPath(p, userId))) {
 				throw new DomainError('Ungültiges Foto.');
 			}
+			if ((await actual.photosInUse(fresh)).size) {
+				throw new DomainError(actual.PHOTO_IN_USE);
+			}
 			if ((await Promise.all(fresh.map((p) => verifyPhoto(p)))).includes(false)) {
 				throw new DomainError(
 					'Ein Foto ist nicht angekommen. Bitte entferne es und lade es neu hoch.'
