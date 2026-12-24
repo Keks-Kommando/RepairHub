@@ -2,7 +2,7 @@
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { formatCents } from '#lib/money.ts';
+	import { formatCents, SERVICE_FEE_LABEL, serviceFeeCents } from '#lib/money.ts';
 	import { handoverLabels } from '#lib/handover.ts';
 	import {
 		canRenewRequest,
@@ -300,6 +300,13 @@
 								Dieser Reparateur wurde gesperrt. Das Angebot kann nicht angenommen werden.
 							</p>
 						{:else if display.status === 'pending' && isOpen}
+							<p class="mt-3 text-sm text-neutral-300" data-testid="quote-total">
+								zzgl. {formatCents(serviceFeeCents(q.priceCents))}
+								{SERVICE_FEE_LABEL} · du zahlst
+								<span class="font-semibold text-neutral-100"
+									>{formatCents(q.priceCents + serviceFeeCents(q.priceCents))}</span
+								>
+							</p>
 							<div class="mt-3 flex items-center justify-between gap-2 border-t border-edge pt-3">
 								<span class="text-xs text-neutral-400">
 									gültig bis {q.validUntil.toLocaleDateString('de-DE')}

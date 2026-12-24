@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import { enhance } from '$app/forms';
-	import { formatCents } from '#lib/money.ts';
+	import { customerTotalCents, formatCents, SERVICE_FEE_LABEL } from '#lib/money.ts';
 	import { handoverLabels } from '#lib/handover.ts';
 	import { orderStatusLabels } from '#lib/status.ts';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
@@ -320,9 +320,9 @@
 						</p>
 					{:else}
 						<p class="mb-3 text-sm text-neutral-300">
-							Bezahle {formatCents(order.priceCents)}, damit {data.repairerName} loslegen kann. Das Geld
-							bleibt bei RepairHub, bis du die Reparatur bestätigst. Storniert ihr vor Beginn, bekommst
-							du alles zurück.
+							Bezahle {formatCents(customerTotalCents(order))}, damit {data.repairerName} loslegen kann.
+							Das Geld bleibt bei RepairHub, bis du die Reparatur bestätigst. Storniert ihr vor Beginn,
+							bekommst du alles zurück.
 						</p>
 						<!-- No use:enhance: this leaves the site for Stripe Checkout. -->
 						<form method="post" action="?/pay">
@@ -412,7 +412,7 @@
 					Der Auftrag wurde storniert.
 					{#if data.payment.refunded}
 						{isCustomer ? 'Du bekommst' : `${data.customerName} bekommt`}
-						{formatCents(order.priceCents)} zurück.
+						{formatCents(isCustomer ? customerTotalCents(order) : order.priceCents)} zurück.
 					{/if}
 				</p>
 			{:else if order.status === 'disputed'}
@@ -452,7 +452,7 @@
 						<ConfirmButton
 							label="Stornieren"
 							message={data.payment.viaStripe
-								? `Auftrag wirklich stornieren? ${formatCents(order.priceCents)} werden vollständig erstattet, und die Anfrage wird wieder geöffnet.`
+								? `Auftrag wirklich stornieren? ${formatCents(isCustomer ? customerTotalCents(order) : order.priceCents)} werden vollständig erstattet, und die Anfrage wird wieder geöffnet.`
 								: 'Auftrag wirklich stornieren? Die Anfrage wird danach wieder geöffnet.'}
 							class="{button} bg-red-500 text-neutral-950 hover:bg-red-400"
 						/>
@@ -572,6 +572,19 @@
 					<dt>Reparaturpreis</dt>
 					<dd class="font-semibold">{formatCents(order.priceCents)}</dd>
 				</div>
+				{#if isCustomer && order.serviceFeeCents > 0}
+					<div class="flex justify-between text-neutral-300">
+						<dt>{SERVICE_FEE_LABEL}</dt>
+						<dd>+{formatCents(order.serviceFeeCents)}</dd>
+					</div>
+					<div
+						class="flex justify-between border-t border-edge pt-1 font-semibold"
+						data-testid="order-total"
+					>
+						<dt>Du zahlst</dt>
+						<dd>{formatCents(customerTotalCents(order))}</dd>
+					</div>
+				{/if}
 				{#if !isCustomer}
 					<div class="flex justify-between text-neutral-300">
 						<dt>Provision ({order.commissionRateBp / 100} %)</dt>

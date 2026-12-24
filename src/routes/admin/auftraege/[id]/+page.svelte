@@ -53,6 +53,12 @@
 				</dd>
 			</div>
 			<div class="flex justify-between gap-4">
+				<dt class="text-neutral-400">Servicegebühr / Kunde zahlt</dt>
+				<dd class="tabular-nums">
+					{formatCents(o.serviceFeeCents)} / {formatCents(o.priceCents + o.serviceFeeCents)}
+				</dd>
+			</div>
+			<div class="flex justify-between gap-4">
 				<dt class="text-neutral-400">Stripe</dt>
 				<dd>
 					{#if !data.stripe.paid}ohne Stripe-Zahlung{:else}

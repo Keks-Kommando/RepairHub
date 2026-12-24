@@ -1,7 +1,9 @@
 // Customer payments (#46–48), "separate charges and transfers" (Technical.md 3.8): the customer pays
-// the full price to the platform through Stripe Checkout, the platform keeps it until the order is
-// completed, then transfers price minus commission to the repairer. Cancelling refunds the payment.
+// the full price plus the service fee to the platform through Stripe Checkout, the platform keeps it
+// until the order is completed, then transfers price minus commission to the repairer (the service
+// fee always stays with the platform). Cancelling refunds the whole payment, fee included.
 // Only the Stripe calls live here; the order state changes around them are in orders.ts.
+import { SERVICE_FEE_LABEL } from '#lib/money.ts';
 import { callStripe, type Stripe } from '#lib/server/stripe.ts';
 
 /** Checkout pages live on Stripe; SvelteKit only redirects to origins we allow. */
@@ -14,6 +16,8 @@ export function createCheckoutSession(opts: {
 	orderId: string;
 	title: string;
 	priceCents: number;
+	/** Shown as its own line, so the customer sees what it is. 0 for orders from before the fee. */
+	serviceFeeCents: number;
 	customerEmail: string;
 	origin: string;
 }) {
@@ -29,7 +33,22 @@ export function createCheckoutSession(opts: {
 						unit_amount: opts.priceCents,
 						product_data: { name: `Reparatur: ${opts.title}`.slice(0, 250) }
 					}
-				}
+				},
+				...(opts.serviceFeeCents > 0
+					? [
+							{
+								quantity: 1,
+								price_data: {
+									currency: 'eur' as const,
+									unit_amount: opts.serviceFeeCents,
+									product_data: {
+										name: SERVICE_FEE_LABEL,
+										description: '1,5 % des Reparaturpreises + 0,25 €, für jede Zahlungsart gleich'
+									}
+								}
+							}
+						]
+					: [])
 			],
 			customer_email: opts.customerEmail,
 			locale: 'de',

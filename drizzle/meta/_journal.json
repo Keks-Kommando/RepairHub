@@ -162,6 +162,13 @@
       "when": 1798049425482,
       "tag": "0022_service_listings",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798083992428,
+      "tag": "0023_service_fee",
+      "breakpoints": true
     }
   ]
 }

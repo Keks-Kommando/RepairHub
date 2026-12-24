@@ -43,7 +43,7 @@
 									Jetzt bewerten
 								</span>
 							{/if}
-							<span class="font-semibold">{formatCents(o.priceCents)}</span>
+							<span class="font-semibold">{formatCents(o.amountCents)}</span>
 							<StatusBadge status={o.status} label={orderStatusLabels[o.status]} />
 						</div>
 					</a>
