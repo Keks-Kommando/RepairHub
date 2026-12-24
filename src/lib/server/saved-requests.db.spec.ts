@@ -14,6 +14,7 @@ import {
 	exportSavedAndHidden,
 	hideRequest,
 	listSavedRequests,
+	merklisteNav,
 	saveRequest,
 	sendBatchQuotes,
 	unhideRequest,
@@ -184,6 +185,64 @@ describeDb('save and hide', () => {
 		await db.transaction((tx) => anonymiseInTx(tx, customer.id));
 		// The customer's requests (without orders) are deleted: the saved row cascades.
 		expect(await db.select().from(savedRequest)).toHaveLength(0);
+	});
+});
+
+describeDb('merklisteNav (nav entry with count)', () => {
+	it('counts saved requests still open to quote on, for this user only', async () => {
+		const customer = await createUser();
+		const repairer = await createRepairer();
+		const [open1, open2, closed, expired, reported, quoted, othersOnly] = await Promise.all(
+			['1', '2', '3', '4', '5', '6', '7'].map((t) => createRequest(customer.id, { title: t }))
+		);
+		for (const r of [open1, open2, closed, expired, reported, quoted]) {
+			await saveRequest(repairer.id, r.id);
+		}
+		expect(await merklisteNav(repairer.id)).toEqual({ show: true, count: 6 });
+
+		await db.update(repairRequest).set({ status: 'closed' }).where(eq(repairRequest.id, closed.id));
+		await db
+			.update(repairRequest)
+			.set({ expiresAt: daysFromNow(-1) })
+			.where(eq(repairRequest.id, expired.id));
+		await db
+			.update(repairRequest)
+			.set({ hiddenAt: new Date() })
+			.where(eq(repairRequest.id, reported.id));
+		await createQuote(quoted.id, repairer.id);
+		expect(await merklisteNav(repairer.id)).toEqual({ show: true, count: 2 });
+
+		// Someone else's Merkliste doesn't count; a withdrawn quote makes it count again.
+		const other = await createRepairer();
+		await saveRequest(other.id, othersOnly.id);
+		expect((await merklisteNav(repairer.id)).count).toBe(2);
+		await db.update(quote).set({ status: 'withdrawn' }).where(eq(quote.requestId, quoted.id));
+		expect((await merklisteNav(repairer.id)).count).toBe(3);
+
+		// A banned customer's requests don't count.
+		const bannedCustomer = await createUser({ bannedAt: new Date() });
+		const fromBanned = await createRequest(bannedCustomer.id);
+		await db.insert(savedRequest).values({ userId: repairer.id, requestId: fromBanned.id });
+		expect((await merklisteNav(repairer.id)).count).toBe(3);
+	});
+
+	it('shows for repairers and for anyone with something saved, not for plain customers', async () => {
+		const customer = await createUser();
+		expect(await merklisteNav(customer.id)).toEqual({ show: false, count: 0 });
+		expect(await merklisteNav((await createRepairer()).id)).toEqual({ show: true, count: 0 });
+
+		const saver = await createUser();
+		const r = await createRequest(customer.id);
+		await saveRequest(saver.id, r.id);
+		expect(await merklisteNav(saver.id)).toEqual({ show: true, count: 1 });
+		// Still shown once nothing is left open on it, so the list stays reachable.
+		await db.update(repairRequest).set({ status: 'closed' }).where(eq(repairRequest.id, r.id));
+		expect(await merklisteNav(saver.id)).toEqual({ show: true, count: 0 });
+
+		// Someone who quotes is a repairer too, even with nothing saved and no profile.
+		const quoter = await createUser();
+		await createQuote(r.id, quoter.id);
+		expect(await merklisteNav(quoter.id)).toEqual({ show: true, count: 0 });
 	});
 });
 

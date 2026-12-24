@@ -4,6 +4,7 @@
 	// Without JavaScript the buttons are plain form posts and the page reloads with the next card.
 	import { deserialize } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -18,7 +19,8 @@
 	import { formatDistance } from '#lib/geo.ts';
 	import { handoverLabels } from '#lib/handover.ts';
 	import { formatCents } from '#lib/money.ts';
-	import { keyAction, swipeAction, tiltDegrees, type SwipeAction } from '#lib/swipe.ts';
+	import { FLY_OFF_MS, flyOffFrame, keyAction, swipeAction, tiltDegrees } from '#lib/swipe.ts';
+	import type { SwipeAction } from '#lib/swipe.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -64,12 +66,18 @@
 		if (!request) return;
 		if (action === 'open') return goto(`/anfragen/${request.id}`);
 		problem = '';
+		// The old card flies off on its way out while the next one is already there.
+		flyOff = { dir: action === 'save' ? 1 : -1, fromX: releasedAt?.dx ?? 0 };
+		releasedAt = null;
 		gone.add(request.id);
+		// Only for this swap: if no outro ran (the last card), don't keep it for a later one.
+		tick().then(() => (flyOff = null));
 		if (restoredId === request.id) restoredId = null;
 		try {
 			await post(action, request.id);
 		} catch (e) {
 			gone.delete(request.id);
+			comeback++;
 			problem = (e as Error).message;
 			return;
 		}
@@ -95,6 +103,7 @@
 		}
 		lastHidden = null;
 		gone.delete(hidden.id);
+		comeback++;
 		restoredId = hidden.id;
 		announcement = `„${hidden.title}“ ist wieder da.`;
 		await invalidateAll();
@@ -137,6 +146,7 @@
 	function up(e: PointerEvent) {
 		if (!drag || e.pointerId !== drag.id) return;
 		const action = swipeAction(drag.dx, drag.dy);
+		releasedAt = { dx: drag.dx };
 		drag = null;
 		if (action) act(action);
 	}
@@ -146,6 +156,42 @@
 		const tilt = prefersReducedMotion.current ? 0 : tiltDegrees(drag.dx);
 		return `transform: translate(${drag.dx}px, ${Math.min(drag.dy, 0)}px) rotate(${tilt}deg)`;
 	});
+	/** Where the finger let go, so the fly-off starts there instead of the middle. */
+	let releasedAt: { dx: number } | null = null;
+	/** Set right before a card is swiped away; anything else (undo, errors) swaps without it. */
+	let flyOff: { dir: 1 | -1; fromX: number } | null = null;
+	/**
+	 * Part of the card's key, counted up when a card comes back (undo, failed request). A card
+	 * still flying off would otherwise be resumed by Svelte instead of a fresh one being made.
+	 */
+	let comeback = $state(0);
+
+	/**
+	 * Outro of a card swiped away: slides out to its side with a tilt, over the next card. The
+	 * leaving copy drops its test id, heading id and pointer events and is hidden from assistive
+	 * tech, so only the new card counts. No motion under `prefers-reduced-motion`: instant swap.
+	 */
+	function flyAway(node: HTMLElement) {
+		const fly = flyOff;
+		flyOff = null;
+		if (!fly || prefersReducedMotion.current) return { duration: 0 };
+		node.removeAttribute('data-testid');
+		node.querySelector('#swipe-title')?.removeAttribute('id');
+		node.removeAttribute('aria-labelledby');
+		node.setAttribute('aria-hidden', 'true');
+		node.inert = true;
+		node.style.pointerEvents = 'none';
+		node.style.zIndex = '1';
+		const width = node.offsetWidth;
+		return {
+			duration: FLY_OFF_MS,
+			css: (t: number) => {
+				const { x, rotate, opacity } = flyOffFrame(1 - t, fly.dir, fly.fromX, width);
+				return `transform: translate(${x}px, 0) rotate(${rotate}deg); opacity: ${opacity}`;
+			}
+		};
+	}
+
 	const hint = $derived(drag ? swipeAction(drag.dx, drag.dy) : null);
 
 	function onkeydown(e: KeyboardEvent) {
@@ -186,110 +232,116 @@
 {/if}
 
 {#if current}
-	<div class="mx-auto max-w-md">
-		<p class="mb-2 text-xs text-neutral-500 tabular-nums">
-			Noch {queue.length}
-			{queue.length === 1 ? 'Anfrage' : 'Anfragen'}
-		</p>
-		{#key current.id}
-			<article
-				class="relative touch-none overflow-hidden rounded-2xl bg-surface shadow-xl ring-1 shadow-black/40 ring-edge select-none {drag
-					? 'cursor-grabbing'
-					: 'cursor-grab motion-safe:transition-transform'}"
-				style={cardStyle}
-				onpointerdown={down}
-				onpointermove={move}
-				onpointerup={up}
-				onpointercancel={() => (drag = null)}
-				aria-labelledby="swipe-title"
-				data-testid="swipe-card"
-			>
-				{#if current.coverUrl}
-					<img
-						src={current.coverUrl}
-						alt="Foto zu „{current.title}“"
-						draggable="false"
-						width="448"
-						height="256"
-						class="h-64 w-full bg-raised object-cover"
-					/>
-				{:else}
-					<div
-						class="flex h-64 items-center justify-center bg-raised text-neutral-600"
-						aria-hidden="true"
+	<!-- Clips a card flying off to the side, so the page doesn't scroll sideways meanwhile. -->
+	<div class="overflow-x-clip">
+		<div class="mx-auto max-w-md">
+			<p class="mb-2 text-xs text-neutral-500 tabular-nums">
+				Noch {queue.length}
+				{queue.length === 1 ? 'Anfrage' : 'Anfragen'}
+			</p>
+			<div class="grid">
+				{#key `${current.id}:${comeback}`}
+					<article
+						out:flyAway
+						class="relative col-start-1 row-start-1 touch-none overflow-hidden rounded-2xl bg-surface shadow-xl ring-1 shadow-black/40 ring-edge select-none {drag
+							? 'cursor-grabbing'
+							: 'cursor-grab motion-safe:transition-transform'}"
+						style={cardStyle}
+						onpointerdown={down}
+						onpointermove={move}
+						onpointerup={up}
+						onpointercancel={() => (drag = null)}
+						aria-labelledby="swipe-title"
+						data-testid="swipe-card"
 					>
-						<Wrench size={56} weight="duotone" />
-					</div>
-				{/if}
-				{#if hint === 'save' || hint === 'hide'}
-					<span
-						class="absolute top-4 rounded-md px-3 py-1 text-sm font-bold {hint === 'save'
-							? 'left-4 bg-emerald-400 text-neutral-950'
-							: 'right-4 bg-red-400 text-neutral-950'}"
-						aria-hidden="true">{hint === 'save' ? 'Merken' : 'Weg'}</span
-					>
-				{/if}
-				<div class="p-5">
-					<div class="mb-1 text-xs font-medium text-emerald-400">{current.categoryName}</div>
-					<h2 id="swipe-title" class="text-xl font-semibold">
-						<a href="/anfragen/{current.id}" class="hover:underline">{current.title}</a>
-					</h2>
-					<dl class="mt-3 space-y-1 text-sm text-neutral-300">
-						<div class="flex items-center gap-1">
-							<dt class="sr-only">Ort</dt>
-							<MapPin size={14} weight="bold" class="text-neutral-500" />
-							<dd>
-								{current.plz}
-								{current.city}
-								{#if current.distanceKm != null}
-									<span class="text-neutral-500">· {formatDistance(current.distanceKm)}</span>
-								{/if}
-							</dd>
+						{#if current.coverUrl}
+							<img
+								src={current.coverUrl}
+								alt="Foto zu „{current.title}“"
+								draggable="false"
+								width="448"
+								height="256"
+								class="h-64 w-full bg-raised object-cover"
+							/>
+						{:else}
+							<div
+								class="flex h-64 items-center justify-center bg-raised text-neutral-600"
+								aria-hidden="true"
+							>
+								<Wrench size={56} weight="duotone" />
+							</div>
+						{/if}
+						{#if hint === 'save' || hint === 'hide'}
+							<span
+								class="absolute top-4 rounded-md px-3 py-1 text-sm font-bold {hint === 'save'
+									? 'left-4 bg-emerald-400 text-neutral-950'
+									: 'right-4 bg-red-400 text-neutral-950'}"
+								aria-hidden="true">{hint === 'save' ? 'Merken' : 'Weg'}</span
+							>
+						{/if}
+						<div class="p-5">
+							<div class="mb-1 text-xs font-medium text-emerald-400">{current.categoryName}</div>
+							<h2 id="swipe-title" class="text-xl font-semibold">
+								<a href="/anfragen/{current.id}" class="hover:underline">{current.title}</a>
+							</h2>
+							<dl class="mt-3 space-y-1 text-sm text-neutral-300">
+								<div class="flex items-center gap-1">
+									<dt class="sr-only">Ort</dt>
+									<MapPin size={14} weight="bold" class="text-neutral-500" />
+									<dd>
+										{current.plz}
+										{current.city}
+										{#if current.distanceKm != null}
+											<span class="text-neutral-500">· {formatDistance(current.distanceKm)}</span>
+										{/if}
+									</dd>
+								</div>
+								<div class="flex gap-1">
+									<dt class="text-neutral-500">Budget:</dt>
+									<dd class="tabular-nums">
+										{current.budgetCents ? `bis ca. ${formatCents(current.budgetCents)}` : 'offen'}
+									</dd>
+								</div>
+								<div class="flex gap-1">
+									<dt class="text-neutral-500">Übergabe:</dt>
+									<dd>{current.handoverModes.map((m) => handoverLabels[m]).join(' · ')}</dd>
+								</div>
+							</dl>
 						</div>
-						<div class="flex gap-1">
-							<dt class="text-neutral-500">Budget:</dt>
-							<dd class="tabular-nums">
-								{current.budgetCents ? `bis ca. ${formatCents(current.budgetCents)}` : 'offen'}
-							</dd>
-						</div>
-						<div class="flex gap-1">
-							<dt class="text-neutral-500">Übergabe:</dt>
-							<dd>{current.handoverModes.map((m) => handoverLabels[m]).join(' · ')}</dd>
-						</div>
-					</dl>
-				</div>
-			</article>
-		{/key}
+					</article>
+				{/key}
+			</div>
 
-		<form method="post" class="mt-4 grid grid-cols-2 gap-3" {onsubmit}>
-			<input type="hidden" name="requestId" value={current.id} />
-			<button
-				name="action"
-				value="hide"
-				formaction="?/hide"
-				class="inline-flex items-center justify-center gap-2 rounded-md bg-raised py-3 font-semibold hover:bg-edge"
-				aria-label="Weg: „{current.title}“ ausblenden"
+			<form method="post" class="mt-4 grid grid-cols-2 gap-3" {onsubmit}>
+				<input type="hidden" name="requestId" value={current.id} />
+				<button
+					name="action"
+					value="hide"
+					formaction="?/hide"
+					class="inline-flex items-center justify-center gap-2 rounded-md bg-raised py-3 font-semibold hover:bg-edge"
+					aria-label="Weg: „{current.title}“ ausblenden"
+				>
+					<EyeSlash size={18} weight="bold" class="text-red-300" />
+					Weg
+				</button>
+				<button
+					name="action"
+					value="save"
+					formaction="?/save"
+					class="inline-flex items-center justify-center gap-2 rounded-md bg-emerald-400 py-3 font-semibold text-neutral-950 hover:bg-emerald-300"
+					aria-label="Merken: „{current.title}“ auf die Merkliste"
+				>
+					<BookmarkSimple size={18} weight="bold" />
+					Merken
+				</button>
+			</form>
+			<a
+				href="/anfragen/{current.id}"
+				class="mt-3 block tap text-center text-sm font-medium text-neutral-300 hover:text-neutral-100"
 			>
-				<EyeSlash size={18} weight="bold" class="text-red-300" />
-				Weg
-			</button>
-			<button
-				name="action"
-				value="save"
-				formaction="?/save"
-				class="inline-flex items-center justify-center gap-2 rounded-md bg-emerald-400 py-3 font-semibold text-neutral-950 hover:bg-emerald-300"
-				aria-label="Merken: „{current.title}“ auf die Merkliste"
-			>
-				<BookmarkSimple size={18} weight="bold" />
-				Merken
-			</button>
-		</form>
-		<a
-			href="/anfragen/{current.id}"
-			class="mt-3 block tap text-center text-sm font-medium text-neutral-300 hover:text-neutral-100"
-		>
-			Details ansehen
-		</a>
+				Details ansehen
+			</a>
+		</div>
 	</div>
 {:else}
 	<EmptyState

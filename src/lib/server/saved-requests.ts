@@ -197,3 +197,34 @@ export async function sendBatchQuotes(
 	}
 	return results;
 }
+
+/**
+ * For the Merkliste entry in the main nav, on every page (one query, loaded in the layout):
+ * how many saved requests are still open for this user to quote on (open, unexpired, not hidden
+ * by an admin, customer not banned, no pending quote of theirs yet), and whether to show the
+ * entry at all. It shows for repairers (a repairer profile, for payouts or the public page, or
+ * any quote sent) and for anyone who has something saved, so a Merkliste is never out of reach.
+ */
+export async function merklisteNav(userId: string): Promise<{ show: boolean; count: number }> {
+	const [row] = await db.execute<{ count: number; saved_any: boolean; is_repairer: boolean }>(sql`
+		select
+			count(*) filter (
+				where ${repairRequest.status} = 'open' and ${repairRequest.expiresAt} > now()
+				and ${repairRequest.hiddenAt} is null and ${user.bannedAt} is null
+				and not exists (
+					select 1 from quote q where q.request_id = ${repairRequest.id}
+					and q.repairer_id = ${userId} and q.status = 'pending'
+				)
+			)::int as count,
+			count(*) > 0 as saved_any,
+			(
+				exists (select 1 from repairer_profile p where p.user_id = ${userId})
+				or exists (select 1 from quote q where q.repairer_id = ${userId})
+			) as is_repairer
+		from ${savedRequest}
+		join ${repairRequest} on ${repairRequest.id} = ${savedRequest.requestId}
+		join ${user} on ${user.id} = ${repairRequest.customerId}
+		where ${savedRequest.userId} = ${userId}
+	`);
+	return { show: Boolean(row?.is_repairer || row?.saved_any), count: Number(row?.count ?? 0) };
+}

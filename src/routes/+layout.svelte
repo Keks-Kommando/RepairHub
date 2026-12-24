@@ -13,6 +13,7 @@
 	import Crown from 'phosphor-svelte/lib/Crown';
 	import Warning from 'phosphor-svelte/lib/Warning';
 	import Bell from 'phosphor-svelte/lib/Bell';
+	import BookmarkSimple from 'phosphor-svelte/lib/BookmarkSimple';
 	import EnvelopeSimple from 'phosphor-svelte/lib/EnvelopeSimple';
 	import type { LayoutProps } from './$types';
 	import { setContext } from 'svelte';
@@ -49,11 +50,20 @@
 			: [])
 	]);
 
-	/** A link is current on its own page and on pages below it, except /anfragen/neu (own CTA). */
+	/** Screen-reader text of the Merkliste counter: "3 gemerkte Anfragen". */
+	const savedLabel = (count: number) => `${count} gemerkte ${count === 1 ? 'Anfrage' : 'Anfragen'}`;
+
+	const below = (path: string, href: string) => path === href || path.startsWith(href + '/');
+
+	/**
+	 * A link is current on its own page and on pages below it. Not on /anfragen/neu (own CTA),
+	 * and on the Merkliste only the Merkliste entry is, not "Anfragen" too.
+	 */
 	function isCurrent(href: string) {
 		const path = page.url.pathname;
 		if (path === '/anfragen/neu') return false;
-		return path === href || path.startsWith(href + '/');
+		if (below(path, '/anfragen/merkliste')) return href === '/anfragen/merkliste';
+		return below(path, href);
 	}
 
 	// Close the mobile menu after navigating.
@@ -207,6 +217,34 @@
 							</span>
 						{/if}
 					</a>
+					{#if data.merkliste}
+						<!-- Merkliste (#63): saved requests still open to quote on, on every screen size. -->
+						<a
+							href="/anfragen/merkliste"
+							class="relative flex size-9 items-center justify-center rounded-md hover:bg-raised pointer-coarse:size-11 {isCurrent(
+								'/anfragen/merkliste'
+							)
+								? 'bg-raised text-neutral-100'
+								: 'text-neutral-300 hover:text-neutral-100'}"
+							title="Merkliste"
+							aria-label={data.merkliste.count
+								? `Merkliste, ${savedLabel(data.merkliste.count)}`
+								: 'Merkliste'}
+							aria-current={isCurrent('/anfragen/merkliste') ? 'page' : undefined}
+							data-testid="nav-merkliste"
+						>
+							<BookmarkSimple size={20} weight={data.merkliste.count ? 'fill' : 'bold'} />
+							{#if data.merkliste.count}
+								<span
+									class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-emerald-400 px-1 text-center text-[10px] leading-4 font-semibold text-neutral-950 tabular-nums"
+									aria-hidden="true"
+									data-testid="nav-merkliste-count"
+								>
+									{data.merkliste.count > 99 ? '99+' : data.merkliste.count}
+								</span>
+							{/if}
+						</a>
+					{/if}
 					<a
 						href="/profil"
 						class="flex tap items-center gap-2 rounded-md p-1 text-sm text-neutral-300 hover:bg-raised hover:text-neutral-100 sm:pr-3"
@@ -266,7 +304,7 @@
 				: 'invisible opacity-0'}"
 		>
 			<ul class="mx-auto flex max-w-6xl flex-col gap-1">
-				{#each [...links, ...(data.user ? [{ href: '/benachrichtigungen', label: 'Benachrichtigungen', badge: data.unreadNotifications }] : []), ...(data.user?.isAdmin ? [{ href: '/admin', label: 'Admin' }] : []), ...(!data.user ? [{ href: '/anmelden', label: 'Anmelden' }] : []), { href: '/anfragen/neu', label: 'Anfrage erstellen' }] as link, i (link.href)}
+				{#each [...links, ...(data.merkliste ? [{ href: '/anfragen/merkliste', label: 'Merkliste', saved: data.merkliste.count }] : []), ...(data.user ? [{ href: '/benachrichtigungen', label: 'Benachrichtigungen', badge: data.unreadNotifications }] : []), ...(data.user?.isAdmin ? [{ href: '/admin', label: 'Admin' }] : []), ...(!data.user ? [{ href: '/anmelden', label: 'Anmelden' }] : []), { href: '/anfragen/neu', label: 'Anfrage erstellen' }] as link, i (link.href)}
 					<li
 						class="transition duration-500 ease-base {menuOpen
 							? 'translate-y-0 opacity-100'
@@ -284,6 +322,13 @@
 						>
 							{link.label}
 							{#if 'badge' in link}{@render unread(link.badge)}{/if}
+							{#if 'saved' in link && link.saved}
+								<span
+									class="rounded-md bg-emerald-400 px-1.5 text-xs font-semibold text-neutral-950 tabular-nums"
+									aria-hidden="true">{link.saved}</span
+								>
+								<span class="sr-only">({savedLabel(link.saved)})</span>
+							{/if}
 						</a>
 					</li>
 				{/each}

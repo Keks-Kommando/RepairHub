@@ -66,6 +66,9 @@ test.afterAll(async () => {
 
 const card = (page: Page) => page.getByTestId('swipe-card');
 const status = (page: Page) => page.getByTestId('swipe-status');
+/** The Merkliste entry in the main nav, on every page, with its count of open saved requests. */
+const navEntry = (page: Page) => page.getByTestId('nav-merkliste');
+const navCount = (page: Page) => page.getByTestId('nav-merkliste-count');
 
 /** Drags the card sideways by `dx` with the pointer, like a finger. */
 async function drag(page: Page, dx: number) {
@@ -90,11 +93,15 @@ test('1 · phone: swipe right saves, left hides, undo brings it back, tap opens'
 	test.skip(!isMobile(), 'touch swiping on the phone project');
 	const page = repairerPage;
 	await openStack(page);
+	// Nothing saved yet and no repairer profile: no Merkliste entry in the nav.
+	await expect(navEntry(page)).toHaveCount(0);
 
 	await drag(page, 200);
 	await expect(status(page)).toHaveText(`„${requests.a.title}“ gemerkt.`);
 	await expect(card(page).getByRole('heading')).toHaveText(requests.b.title);
 	await expect(page.getByTestId('saved-count')).toHaveText('1');
+	await expect(navCount(page)).toHaveText('1');
+	await expect(navEntry(page)).toHaveAccessibleName('Merkliste, 1 gemerkte Anfrage');
 
 	await drag(page, -200);
 	await expect(status(page)).toHaveText(`„${requests.b.title}“ ausgeblendet.`);
@@ -109,6 +116,13 @@ test('1 · phone: swipe right saves, left hides, undo brings it back, tap opens'
 	await drag(page, 200);
 	await expect(status(page)).toHaveText(`„${requests.b.title}“ gemerkt.`);
 	await expect(page.getByTestId('saved-count')).toHaveText('2');
+	await expect(navEntry(page)).toHaveAccessibleName('Merkliste, 2 gemerkte Anfragen');
+
+	// The phone menu lists it too, with the count as text.
+	await page.getByRole('button', { name: 'Menü öffnen' }).click();
+	const menuEntry = page.locator('#mobile-menu').getByRole('link', { name: /^Merkliste/ });
+	await expect(menuEntry).toHaveAccessibleName(/^Merkliste\s*\(2 gemerkte Anfragen\)$/);
+	await page.getByRole('button', { name: 'Menü schließen' }).click();
 
 	// A tap on the photo opens the details.
 	await card(page).click({ position: { x: 30, y: 30 } });
@@ -129,6 +143,8 @@ test('1 · desktop: arrow keys, undo and the Merkliste panel', async () => {
 	await expect(card(page).getByRole('heading')).toHaveText(requests.b.title);
 	await page.keyboard.press('ArrowRight');
 	await expect(status(page)).toHaveText(`„${requests.b.title}“ gemerkt.`);
+	await expect(navEntry(page)).toHaveAccessibleName('Merkliste, 2 gemerkte Anfragen');
+	await expect(navCount(page)).toHaveText('2');
 
 	// The buttons work too, with names that say what they do.
 	await expect(
@@ -177,6 +193,9 @@ test('3 · Merkliste: two quotes at once, then the customer sees both', async ()
 	await page.getByRole('button', { name: 'Angebote senden' }).click();
 	await expect(page.getByTestId('batch-summary')).toHaveText('2 Angebote gesendet');
 	await expect(page.getByRole('heading', { name: 'Deine Merkliste ist leer' })).toBeVisible();
+	// Sent ones leave the Merkliste: the entry stays (they quote now), just without a count.
+	await expect(navEntry(page)).toHaveAccessibleName('Merkliste');
+	await expect(navCount(page)).toHaveCount(0);
 
 	for (const key of ['a', 'b'] as const) {
 		await go(customerPage, `/anfragen/${requests[key].id}`);

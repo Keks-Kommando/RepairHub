@@ -35,3 +35,21 @@ export function keyAction(key: string): SwipeAction | null {
 export function tiltDegrees(dx: number): number {
 	return Math.max(-15, Math.min(15, dx / 20));
 }
+
+/** How long a swiped card takes to fly off (motion-safe only). */
+export const FLY_OFF_MS = 220;
+
+/**
+ * One frame of the fly-off: `p` runs 0 → 1, `dir` is 1 (right, "Merken") or -1 (left, "Weg"),
+ * starting at the drag offset `fromX` and ending a bit more than a card width out to that side.
+ */
+export function flyOffFrame(p: number, dir: 1 | -1, fromX: number, width: number) {
+	const eased = 1 - (1 - p) ** 2;
+	const end = dir * (width * 1.2 + 40);
+	const x = fromX + (end - fromX) * eased;
+	return {
+		x,
+		rotate: tiltDegrees(fromX) + (dir * 15 - tiltDegrees(fromX)) * eased,
+		opacity: 1 - eased * 0.6
+	};
+}
