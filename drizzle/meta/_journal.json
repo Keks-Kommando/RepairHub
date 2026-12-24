@@ -183,6 +183,13 @@
       "when": 1798097105043,
       "tag": "0025_image_thumbs",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798098902749,
+      "tag": "0026_photo_dimensions",
+      "breakpoints": true
     }
   ]
 }

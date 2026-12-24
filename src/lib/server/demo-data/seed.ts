@@ -18,6 +18,7 @@ import {
 	CUSTOMERS,
 	DEMO_EMAIL_DOMAIN,
 	DEMO_ID_PREFIX,
+	DEMO_PHOTO_SIZE,
 	LISTINGS,
 	REPAIRERS,
 	REQUESTS,
@@ -323,6 +324,7 @@ async function insertDemo(tx: Tx, plan: Plan): Promise<Omit<DemoCounts, 'photos'
 					requestId,
 					storagePath,
 					hasThumb: true,
+					...DEMO_PHOTO_SIZE,
 					sortOrder
 				}))
 			);

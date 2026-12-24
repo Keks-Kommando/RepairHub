@@ -175,6 +175,11 @@ export const repairRequest = pgTable(
 		// Maintenance cron: open requests whose time ran out.
 		index('repair_request_open_expires_idx')
 			.on(table.expiresAt)
+			.where(sql`${table.status} = 'open'`),
+		// Nearest-first lists and the map (KNN `<->`, see listOpenRequests): only open requests,
+		// so the index walk doesn't step over the closed and expired majority.
+		index('repair_request_open_location_idx')
+			.using('gist', table.location)
 			.where(sql`${table.status} = 'open'`)
 	]
 );
@@ -190,6 +195,10 @@ export const requestImage = pgTable(
 		storagePath: text('storage_path').notNull().unique(),
 		// A small `…_thumb.<ext>` copy for cards sits next to the photo (src/lib/photo-paths.ts).
 		hasThumb: boolean('has_thumb').notNull().default(false),
+		// Pixel size as uploaded, so the page can reserve the space (no layout shift). Null for
+		// photos from before it was stored.
+		width: integer('width'),
+		height: integer('height'),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},
@@ -431,6 +440,9 @@ export const messageImage = pgTable(
 			.notNull()
 			.references(() => message.id, { onDelete: 'cascade' }),
 		storagePath: text('storage_path').notNull().unique(),
+		// Pixel size as uploaded (null for older images), like request_image.
+		width: integer('width'),
+		height: integer('height'),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},

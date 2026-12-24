@@ -37,7 +37,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			budgetMaxCents: extra.budgetMaxCents,
 			sort: extra.sort,
 			// The map shows more at once than the list.
-			limit: view === 'karte' ? 300 : 50
+			limit: view === 'karte' ? 300 : 50,
+			withCover: view !== 'karte'
 		})
 	]);
 

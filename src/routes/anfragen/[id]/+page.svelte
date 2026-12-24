@@ -14,6 +14,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Stars from '#lib/components/Stars.svelte';
 	import { formatDistance } from '#lib/geo.ts';
+	import { sizeAttrs } from '#lib/photo-sizes.ts';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import type { PageProps } from './$types';
 
@@ -130,6 +131,7 @@
 					src={photo.url}
 					alt="Foto {activePhoto + 1} von {request.title}"
 					fetchpriority="high"
+					{...sizeAttrs(photo)}
 					class="max-h-[28rem] w-full rounded-md bg-raised object-contain"
 				/>
 			</a>

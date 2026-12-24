@@ -16,6 +16,7 @@ import { createSystemReport } from '#lib/server/reports.ts';
 import { DomainError } from '#lib/server/errors.ts';
 import { markGroupRead, notifySafely } from '#lib/server/notifications.ts';
 import { looksLikeContactInfo } from '#lib/contact.ts';
+import { readPhotoSizes } from '#lib/photo-sizes.ts';
 
 const MESSAGE_PAGE_SIZE = 200;
 
@@ -144,13 +145,15 @@ export async function listMessages(conversationId: string, after?: Date) {
 			senderId: message.senderId,
 			body: message.body,
 			createdAt: message.createdAt,
-			// Only ids: the files are fetched through /api/chat-images/[id], which checks access.
+			// Only ids (and the size, to reserve space): the files are fetched through
+			// /api/chat-images/[id], which checks access.
 			// Spelled out: in a one-table select Drizzle leaves out table names, so a column of the
 			// outer query would be read as the subquery's own.
-			imageIds: sql<string[]>`coalesce((
-				select array_agg(mi.id order by mi.sort_order)
+			images: sql<{ id: string; width: number | null; height: number | null }[]>`coalesce((
+				select json_agg(json_build_object('id', mi.id, 'width', mi.width, 'height', mi.height)
+					order by mi.sort_order)
 				from ${messageImage} mi where mi.message_id = "message"."id"
-			), '{}')`
+			), '[]')`
 		})
 		.from(message)
 		.where(
@@ -172,7 +175,9 @@ export async function sendMessage(
 	conversationId: string,
 	senderId: string,
 	body: string,
-	imagePaths: string[] = []
+	imagePaths: string[] = [],
+	/** `<path>=<w>x<h>` per image, as the browser sent it (src/lib/photo-sizes.ts). */
+	imageSizes: string[] = []
 ) {
 	const convo = await getConversationForUser(conversationId, senderId);
 	if (!convo) throw new DomainError('Unterhaltung nicht gefunden.');
@@ -190,6 +195,8 @@ export async function sendMessage(
 		throw new DomainError('Ein Bild konnte nicht geprüft werden. Bitte noch einmal hochladen.');
 	}
 
+	const sizes = readPhotoSizes(imageSizes);
+
 	const now = new Date();
 	await db.transaction(async (tx) => {
 		const [sent] = await tx
@@ -205,11 +212,15 @@ export async function sendMessage(
 		// #52: flagged messages show up in the admin's report queue as system reports.
 		if (sent.flagged) await createSystemReport(tx, sent.id);
 		if (paths.length) {
-			await tx
-				.insert(messageImage)
-				.values(
-					paths.map((storagePath, sortOrder) => ({ messageId: sent.id, storagePath, sortOrder }))
-				);
+			await tx.insert(messageImage).values(
+				paths.map((storagePath, sortOrder) => ({
+					messageId: sent.id,
+					storagePath,
+					width: sizes.get(storagePath)?.width ?? null,
+					height: sizes.get(storagePath)?.height ?? null,
+					sortOrder
+				}))
+			);
 		}
 		await tx
 			.update(conversation)

@@ -29,6 +29,7 @@ import {
 import type { HandoverMode } from '#lib/handover.ts';
 import type { RequestSort } from '#lib/request-filters.ts';
 import { splitSearchQuery } from '#lib/search.ts';
+import { readPhotoSizes, type PhotoSize } from '#lib/photo-sizes.ts';
 import { getListingForDirectRequest } from '#lib/server/listings.ts';
 import { notifySafely } from '#lib/server/notifications.ts';
 import type { z } from 'zod';
@@ -76,6 +77,12 @@ const listColumns = {
 	), false)`
 };
 
+const noCoverColumns = {
+	...baseColumns,
+	coverPath: sql<string | null>`null`,
+	coverHasThumb: sql<boolean>`false`
+};
+
 /** Adds the public URL of the cover photo for request cards: its thumbnail when it has one. */
 const withCoverUrl = <T extends { coverPath: string | null; coverHasThumb: boolean }>({
 	coverPath,
@@ -108,6 +115,8 @@ export async function listOpenRequests(filters: {
 	/** "naechste" needs `distance`, otherwise it falls back to newest. */
 	sort?: RequestSort;
 	limit?: number;
+	/** false: no cover photo (`coverUrl` is null), for the map. */
+	withCover?: boolean;
 }) {
 	const conditions: SQL[] = [
 		eq(repairRequest.status, 'open'),
@@ -165,6 +174,7 @@ export async function listOpenRequests(filters: {
 	}
 
 	const origin = filters.distance ? pointOf(filters.distance.origin) : null;
+	const radiusOnly = !!filters.distance?.radiusKm && !filters.distance.includeShipping;
 	if (filters.distance?.radiusKm && origin) {
 		const within = sql`ST_DWithin(${repairRequest.location}, ${origin}, ${filters.distance.radiusKm * 1000})`;
 		conditions.push(
@@ -174,11 +184,18 @@ export async function listOpenRequests(filters: {
 		);
 	}
 
+	const limit = filters.limit ?? 50;
 	const distanceKm = origin
 		? sql<number | null>`ST_Distance(${repairRequest.location}, ${origin}) / 1000`.mapWith(Number)
 		: null;
 	const newest = desc(repairRequest.createdAt);
 	const sort = filters.sort ?? (tsQuery ? 'relevanz' : 'neu');
+	// Nearest first over many requests (everywhere, or a radius plus shipping, e.g. the map):
+	// only the nearest ones can make the page, found through the location index. A radius
+	// alone already limits the rows through that index.
+	if (sort === 'naechste' && origin && !radiusOnly) {
+		conditions.push(nearEnough(and(...conditions)!, origin, limit));
+	}
 	// Requests without a location or budget go last; ties are broken by newest.
 	const orderBy =
 		sort === 'relevanz' && tsQuery
@@ -191,9 +208,11 @@ export async function listOpenRequests(filters: {
 						? [sql`${repairRequest.budgetCents} asc nulls last`, newest]
 						: [newest];
 
+	// The map never shows cover photos, so it skips looking them up.
+	const columns = filters.withCover === false ? noCoverColumns : listColumns;
 	const rows = await db
 		.select({
-			...listColumns,
+			...columns,
 			lat: latOf(repairRequest.location),
 			lng: lngOf(repairRequest.location),
 			distanceKm: distanceKm ?? sql<null>`null`
@@ -203,19 +222,57 @@ export async function listOpenRequests(filters: {
 		.innerJoin(user, eq(repairRequest.customerId, user.id))
 		.where(and(...conditions))
 		.orderBy(...orderBy)
-		.limit(filters.limit ?? 50);
+		.limit(limit);
 	return rows.map(withCoverUrl);
+}
+
+/**
+ * `<->` (index-assisted nearest neighbour) measures on a sphere, the list sorts by the exact
+ * ST_Distance on the spheroid. The two differ by well under 1 % (0.56 % at worst), so a slack
+ * of 2 % on top of the sphere distance of the `limit`-th nearest match is sure to hold every
+ * row that sorts into the first `limit`, ties included.
+ */
+const SPHERE_SLACK = 1.02;
+
+/**
+ * Keeps only matches near enough to make the first `limit` by distance (and those without a
+ * location, which sort last anyway), so the exact distance and the sort only run on those
+ * instead of on every match. `where`: the list's own conditions; the result is the same.
+ * Fewer matches than `limit`: no cutoff (a distance larger than the earth).
+ */
+function nearEnough(where: SQL, origin: SQL, limit: number): SQL {
+	const location = repairRequest.location;
+	const cutoff = sql`(
+		select case when count(*) < ${limit} then 1e9 else max(nearest.d) * ${sql.raw(String(SPHERE_SLACK))} + 1 end
+		from (
+			select ${location} <-> ${origin} as d
+			from ${repairRequest}
+			inner join ${category} on ${eq(repairRequest.categoryId, category.id)}
+			inner join ${user} on ${eq(repairRequest.customerId, user.id)}
+			where ${where} and ${location} is not null
+			order by ${location} <-> ${origin}
+			limit ${limit}
+		) nearest
+	)`;
+	return sql`(${location} is null or ST_DWithin(${location}, ${origin}, ${cutoff}, false))`;
 }
 
 async function listPhotos(requestId: string) {
 	const rows = await db
-		.select({ path: requestImage.storagePath, hasThumb: requestImage.hasThumb })
+		.select({
+			path: requestImage.storagePath,
+			hasThumb: requestImage.hasThumb,
+			width: requestImage.width,
+			height: requestImage.height
+		})
 		.from(requestImage)
 		.where(eq(requestImage.requestId, requestId))
 		.orderBy(asc(requestImage.sortOrder));
-	return rows.map(({ path, hasThumb }) => ({
+	return rows.map(({ path, hasThumb, width, height }) => ({
 		path,
 		hasThumb,
+		width,
+		height,
 		url: photoUrl(path),
 		thumbUrl: thumbUrl(path, hasThumb)
 	}));
@@ -264,19 +321,46 @@ export async function getRequest(id: string) {
 	return { ...row, photos };
 }
 
-/** `thumbs`: the photos whose thumbnail is in storage. */
-function photoRows(requestId: string, paths: string[], thumbs: Set<string>, offset = 0) {
+/** `thumbs`: the photos whose thumbnail is in storage; `sizes`: their pixel size, where known. */
+function photoRows(
+	requestId: string,
+	paths: string[],
+	{ thumbs, sizes }: { thumbs: Set<string>; sizes: Map<string, PhotoSize> },
+	offset = 0
+) {
 	return paths.map((storagePath, i) => ({
 		requestId,
 		storagePath,
 		hasThumb: thumbs.has(storagePath),
+		width: sizes.get(storagePath)?.width ?? null,
+		height: sizes.get(storagePath)?.height ?? null,
 		sortOrder: offset + i
 	}));
 }
 
+type AttachedPhoto = {
+	path: string;
+	hasThumb: boolean;
+	width: number | null;
+	height: number | null;
+};
+
 /** Thumbnails of the photos already attached plus those of the new ones. */
-const thumbsOf = (photos: { path: string; hasThumb: boolean }[], fresh: Set<string>) =>
+const thumbsOf = (photos: AttachedPhoto[], fresh: Set<string>) =>
 	new Set([...fresh, ...photos.filter((p) => p.hasThumb).map((p) => p.path)]);
+
+/**
+ * Sizes the browser sent for new photos, plus the stored ones of photos already attached: those
+ * keep what they have, whatever the form says now.
+ */
+function sizesOf(photos: AttachedPhoto[], sent: string[] | undefined) {
+	const sizes = readPhotoSizes(sent);
+	for (const p of photos) {
+		sizes.delete(p.path);
+		if (p.width && p.height) sizes.set(p.path, { width: p.width, height: p.height });
+	}
+	return sizes;
+}
 
 /** A photo path can only belong to one request (unique index). */
 function rethrowPhotoReuse(error: unknown): never {
@@ -330,7 +414,11 @@ export async function createRequest(customerId: string, input: RequestData, dire
 						: {})
 				})
 				.returning({ id: repairRequest.id });
-			await tx.insert(requestImage).values(photoRows(created.id, input.photos, thumbs));
+			await tx
+				.insert(requestImage)
+				.values(
+					photoRows(created.id, input.photos, { thumbs, sizes: sizesOf([], input.photoSizes) })
+				);
 			if (target) {
 				const [customer] = await tx
 					.select({ name: user.name })
@@ -408,7 +496,12 @@ export async function updateRequest(requestId: string, customerId: string, input
 				.where(and(eq(repairRequest.id, requestId), eq(repairRequest.status, 'open')));
 			// Simplest way to apply removals and the new order: replace all rows.
 			await tx.delete(requestImage).where(eq(requestImage.requestId, requestId));
-			await tx.insert(requestImage).values(photoRows(requestId, input.photos, thumbs));
+			await tx.insert(requestImage).values(
+				photoRows(requestId, input.photos, {
+					thumbs,
+					sizes: sizesOf(request.photos, input.photoSizes)
+				})
+			);
 		});
 	} catch (e) {
 		rethrowPhotoReuse(e);
@@ -443,7 +536,10 @@ export async function addToRequest(
 					.where(eq(repairRequest.id, requestId));
 			}
 			if (added.length) {
-				await tx.insert(requestImage).values(photoRows(requestId, added, thumbs, known.size));
+				const sizes = sizesOf(request.photos, input.photoSizes);
+				await tx
+					.insert(requestImage)
+					.values(photoRows(requestId, added, { thumbs, sizes }, known.size));
 			}
 		});
 	} catch (e) {

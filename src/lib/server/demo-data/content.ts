@@ -93,6 +93,9 @@ export type DemoRequest = {
 	directFrom?: string;
 };
 
+/** Every photo in static/demo/ (not the avatars) is this size, see scripts/demo-images.mjs. */
+export const DEMO_PHOTO_SIZE = { width: 800, height: 600 };
+
 export const DEMO_ID_PREFIX = 'demo-';
 export const DEMO_EMAIL_DOMAIN = 'demo.repairhub.invalid';
 

@@ -1,18 +1,37 @@
 <script module lang="ts">
-	/** `thumbUrl`: the small copy for previews, where there is one. */
-	export type Photo = { path: string; url: string; thumbUrl?: string; locked?: boolean };
+	/**
+	 * `thumbUrl`: the small copy for previews, where there is one. `width`/`height`: pixel size of
+	 * a photo uploaded just now; the server keeps it for photos it already has.
+	 */
+	export type Photo = {
+		path: string;
+		url: string;
+		thumbUrl?: string;
+		locked?: boolean;
+		width?: number | null;
+		height?: number | null;
+	};
 </script>
 
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { PHOTO_MAX_ORIGINAL_BYTES, shrinkPhoto } from '#lib/images.ts';
+	import { photoSizeValue } from '#lib/photo-sizes.ts';
 
 	let {
 		photos = $bindable([]),
 		busy = $bindable(false),
 		max = 8,
-		name = 'photos'
-	}: { photos: Photo[]; busy?: boolean; max?: number; name?: string } = $props();
+		name = 'photos',
+		sizeName = 'photoSizes'
+	}: {
+		photos: Photo[];
+		busy?: boolean;
+		max?: number;
+		name?: string;
+		/** Hidden fields `<path>=<w>x<h>` for the new photos (src/lib/photo-sizes.ts). */
+		sizeName?: string;
+	} = $props();
 
 	let input = $state<HTMLInputElement>();
 	let problems = $state<string[]>([]);
@@ -38,7 +57,7 @@
 		busy = true;
 		uploading = Math.min(files.length, free);
 		try {
-			const shrunk: { photo: Blob; thumb: Blob | null }[] = [];
+			const shrunk: Awaited<ReturnType<typeof shrinkPhoto>>[] = [];
 			for (const file of files.slice(0, free)) {
 				if (file.size > PHOTO_MAX_ORIGINAL_BYTES) {
 					problems.push(`„${file.name}“ ist größer als 10 MB.`);
@@ -75,13 +94,13 @@
 
 			const results = await Promise.all(
 				uploads.map(async ({ path, uploadUrl, thumbUploadUrl }, i) => {
-					const { photo, thumb } = shrunk[i];
+					const { photo, thumb, size } = shrunk[i];
 					// A lost thumbnail is fine: the server notices and cards load the photo instead.
 					const [ok] = await Promise.all([
 						put(uploadUrl, photo),
 						thumb ? put(thumbUploadUrl, thumb) : false
 					]);
-					return ok ? { path, url: URL.createObjectURL(photo) } : null;
+					return ok ? { path, url: URL.createObjectURL(photo), ...size } : null;
 				})
 			);
 			const done = results.filter((r) => r !== null);
@@ -112,6 +131,13 @@
 <div>
 	{#each photos as photo (photo.path)}
 		<input type="hidden" {name} value={photo.path} />
+		{#if photo.width && photo.height}
+			<input
+				type="hidden"
+				name={sizeName}
+				value={photoSizeValue(photo.path, { width: photo.width, height: photo.height })}
+			/>
+		{/if}
 	{/each}
 
 	{#if photos.length}

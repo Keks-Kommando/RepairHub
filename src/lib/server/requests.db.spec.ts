@@ -3,13 +3,16 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { category, quote, user } from '#lib/server/db/schema.ts';
+import { category, quote, repairRequest, requestImage, user } from '#lib/server/db/schema.ts';
+import { pointOf } from '#lib/server/geo.ts';
+import type { HandoverMode } from '#lib/handover.ts';
 import { RENEW_WINDOW_DAYS } from '#lib/status.ts';
 import { deletePhotos, verifyPhoto } from '#lib/server/storage.ts';
 import {
 	addToRequest,
 	closeRequest,
 	createRequest as createRequestFromForm,
+	getRequest,
 	getRequestForEdit,
 	listOpenRequests,
 	listOwnRequests,
@@ -105,6 +108,70 @@ describeDb('listOpenRequests (what repairers see)', () => {
 		expect(ids(await listOpenRequests({ budgetMinCents: 1 }))).toEqual([shipOnly.id]);
 		expect(await listOpenRequests({ budgetMaxCents: 2999 })).toEqual([]);
 		expect(ids(await listOpenRequests({ budgetMaxCents: 3000 }))).toEqual([shipOnly.id]);
+	});
+
+	it('nearest first: only the nearest make the page, in the same order as without a limit', async () => {
+		const customer = await createUser();
+		const origin = { lat: 48.1, lng: 11.6 };
+		// Two pairs share a position (one PLZ): those tie on distance and go newest first.
+		const make = async (
+			lat: number,
+			lng: number,
+			handoverModes: HandoverMode[],
+			hoursAgo: number
+		) => {
+			const r = await createRequest(customer.id, {
+				handoverModes,
+				createdAt: new Date(Date.now() - hoursAgo * 3_600_000)
+			});
+			await db
+				.update(repairRequest)
+				.set({ location: pointOf({ lat, lng }) })
+				.where(eq(repairRequest.id, r.id));
+			return r;
+		};
+		const near = await make(48.11, 11.6, ['dropoff'], 5);
+		const nearTwin = await make(48.11, 11.6, ['dropoff'], 1);
+		const shipping = [
+			await make(48.4, 11.6, ['shipping'], 3),
+			await make(48.4, 11.6, ['shipping'], 2),
+			await make(49.5, 11.0, ['shipping'], 4),
+			await make(52.5, 13.4, ['shipping'], 6)
+		];
+		await make(48.6, 11.6, ['dropoff'], 1); // 55 km, no shipping: outside 25 km
+		const list = async (limit: number, radiusKm: number | null) =>
+			(
+				await listOpenRequests({
+					distance: { origin, radiusKm, includeShipping: true },
+					sort: 'naechste',
+					limit
+				})
+			).map((r) => r.id);
+
+		const all = await list(50, 25);
+		expect(all).toEqual([
+			nearTwin.id,
+			near.id,
+			shipping[1].id,
+			shipping[0].id,
+			...shipping.slice(2).map((r) => r.id)
+		]);
+		for (const limit of [1, 2, 3, 4, 5]) expect(await list(limit, 25)).toEqual(all.slice(0, limit));
+		const everywhere = await list(50, null);
+		expect(everywhere).toHaveLength(7);
+		for (const limit of [1, 3, 5, 6]) {
+			expect(await list(limit, null)).toEqual(everywhere.slice(0, limit));
+		}
+	});
+
+	it('leaves out the cover photo for the map', async () => {
+		const customer = await createUser();
+		const r = await createRequest(customer.id);
+		await db.insert(requestImage).values({ requestId: r.id, storagePath: `${customer.id}/a.webp` });
+		const [card] = await listOpenRequests({});
+		expect(card.coverUrl).toMatch(/a\.webp$/);
+		const [pin] = await listOpenRequests({ withCover: false });
+		expect(pin).toMatchObject({ id: r.id, coverUrl: null });
 	});
 });
 
@@ -263,6 +330,45 @@ describeDb('creating and editing a request', () => {
 		await updateRequest(id, customer.id, await formInput(customer.id, [added]));
 		const [thumbCard] = await listOpenRequests({ customerId: customer.id });
 		expect(thumbCard.coverUrl).toMatch(/_thumb\.webp$/);
+	});
+
+	it('stores the size the browser sent for new photos; photos already attached keep theirs', async () => {
+		const customer = await createUser();
+		const [sized, unsized, added, later] = Array.from({ length: 4 }, () => photo(customer.id));
+		const { id } = (await createRequestFromForm(customer.id, {
+			...(await formInput(customer.id, [sized, unsized])),
+			photoSizes: [`${sized}=1600x1200`, `${unsized}=garbage`, `${added}=10x10`]
+		}))!;
+		const sizes = async () =>
+			(await getRequest(id))?.photos.map(({ width, height }) => [width, height]);
+		expect(await sizes()).toEqual([
+			[1600, 1200],
+			[null, null]
+		]);
+
+		// A new size for a known photo is ignored; the new photo gets its own.
+		await updateRequest(id, customer.id, {
+			...(await formInput(customer.id, [unsized, added, sized])),
+			photoSizes: [`${sized}=1x1`, `${unsized}=5x5`, `${added}=900x1600`]
+		});
+		expect(await sizes()).toEqual([
+			[null, null],
+			[900, 1600],
+			[1600, 1200]
+		]);
+
+		await createQuote(id, (await createRepairer()).id);
+		await addToRequest(id, customer.id, {
+			addendum: '',
+			photos: [later],
+			photoSizes: [`${later}=1200x1600`, `${sized}=2x2`]
+		});
+		expect(await sizes()).toEqual([
+			[null, null],
+			[900, 1600],
+			[1600, 1200],
+			[1200, 1600]
+		]);
 	});
 
 	it('refuses photos from another user’s folder, missing uploads and unknown PLZ', async () => {

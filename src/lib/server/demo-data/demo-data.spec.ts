@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq, like, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -7,7 +7,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as schema from '#lib/server/db/schema.ts';
 import { thumbPathOf } from '#lib/photo-paths.ts';
-import { CUSTOMERS, LISTINGS, REPAIRERS, REQUESTS } from './content.ts';
+import { CUSTOMERS, DEMO_PHOTO_SIZE, LISTINGS, REPAIRERS, REQUESTS } from './content.ts';
 import { seedDemoData, wipeDemoData, type DemoDeps } from './seed.ts';
 
 const IMAGES = 'static/demo';
@@ -32,6 +32,18 @@ describe('demo content', () => {
 		const photos = [...REQUESTS.flatMap((r) => r.photos), ...LISTINGS.flatMap((l) => l.photos)];
 		for (const name of photos) {
 			expect(existsSync(join(IMAGES, 'thumbs', `${name}.webp`)), name).toBe(true);
+		}
+	});
+
+	it('stores the real size of every request photo', () => {
+		// Lossy WebP ("VP8 " chunk): width and height are 14-bit fields at bytes 26 and 28.
+		const sizeOf = (name: string) => {
+			const bytes = readFileSync(join(IMAGES, `${name}.webp`));
+			expect(bytes.toString('latin1', 12, 16), name).toBe('VP8 ');
+			return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+		};
+		for (const name of REQUESTS.flatMap((r) => r.photos)) {
+			expect(sizeOf(name), name).toEqual(DEMO_PHOTO_SIZE);
 		}
 	});
 

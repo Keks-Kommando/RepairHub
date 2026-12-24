@@ -80,10 +80,15 @@ test('1 · sign up, profile + address, create a request with a photo', async () 
 	requestUrl = new URL(page.url()).pathname;
 
 	// The photo went to the fake storage, under the customer's own folder.
-	const [row] = await sql<{ path: string }[]>`
-		select ri.storage_path as path from request_image ri
+	const [row] = await sql<{ path: string; width: number | null; height: number | null }[]>`
+		select ri.storage_path as path, ri.width, ri.height from request_image ri
 		join repair_request r on r.id = ri.request_id where r.title = ${title}`;
 	expect(await storedFiles()).toContain(`e2e-request-photos/${row.path}`);
+	// Its size (the fixture is 320x240) is stored and reserves the main photo's space.
+	expect(row).toMatchObject({ width: 320, height: 240 });
+	const main = page.getByRole('img', { name: `Foto 1 von ${title}` });
+	await expect(main).toHaveAttribute('width', '320');
+	await expect(main).toHaveAttribute('height', '240');
 });
 
 test('2 · a second user turns on the repairer profile, finds the request and quotes', async () => {
