@@ -32,8 +32,10 @@ import {
 	orderEvent,
 	quote,
 	repairRequest,
+	listingImage,
 	repairerProfile,
 	requestImage,
+	serviceListing,
 	session,
 	user,
 	userAddress,
@@ -286,7 +288,11 @@ export async function wipeUser(
 				.select({ id: repairRequest.id })
 				.from(repairRequest)
 				.where(eq(repairRequest.customerId, userId));
-			photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, ownRequests));
+			photoPaths = [
+				...(await photoPathsWhere(tx, inArray(requestImage.requestId, ownRequests))),
+				// Example photos of their service listings (#33); the rows go by cascade.
+				...(await listingPhotoPathsOf(tx, userId))
+			];
 			// Every chat they took part in goes with them (cascade), images included.
 			chatPaths = await chatImagePathsWhere(
 				tx,
@@ -357,7 +363,12 @@ export async function anonymiseInTx(tx: Tx, userId: string) {
 		.select({ id: repairRequest.id })
 		.from(repairRequest)
 		.where(and(eq(repairRequest.customerId, userId), withoutOrder));
-	const photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, deletable));
+	const photoPaths = [
+		...(await photoPathsWhere(tx, inArray(requestImage.requestId, deletable))),
+		...(await listingPhotoPathsOf(tx, userId))
+	];
+	// Service listings (#33) go completely; direct requests sent from them only lose the link.
+	await tx.delete(serviceListing).where(eq(serviceListing.repairerId, userId));
 	// Chats on their deleted requests go too; other chats stay (anonymised, shared data).
 	let chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, deletable));
 	await tx.delete(repairRequest).where(and(eq(repairRequest.customerId, userId), withoutOrder));
@@ -425,6 +436,15 @@ export async function anonymiseInTx(tx: Tx, userId: string) {
 
 // ---------------------------------------------------------------------------
 // Requests and quotes
+
+async function listingPhotoPathsOf(tx: Tx, repairerId: string) {
+	const rows = await tx
+		.select({ path: listingImage.storagePath })
+		.from(listingImage)
+		.innerJoin(serviceListing, eq(listingImage.listingId, serviceListing.id))
+		.where(eq(serviceListing.repairerId, repairerId));
+	return rows.map((r) => r.path);
+}
 
 async function photoPathsWhere(tx: Tx, condition: SQL | undefined) {
 	const rows = await tx

@@ -14,6 +14,14 @@ export type NotificationEvent =
 			repairerName: string;
 			priceCents: number;
 	  }
+	| {
+			/** #35: a customer sent a request from one of the repairer's listings. */
+			type: 'direct_request';
+			requestId: string;
+			requestTitle: string;
+			customerName: string;
+			listingTitle: string;
+	  }
 	| { type: 'quote_accepted'; orderId: string; requestTitle: string }
 	| { type: 'quote_rejected'; requestId: string; requestTitle: string }
 	| {
@@ -88,6 +96,7 @@ export type NotificationContent = {
 /** The email preference (Technical.md 3.12) each kind falls under, for the email channel (#51). */
 export const emailPreferenceOf: Record<NotificationKind, EmailNotificationType | null> = {
 	new_quote: 'newQuote',
+	direct_request: 'directRequest',
 	quote_accepted: 'quoteDecision',
 	quote_rejected: 'quoteDecision',
 	order_paid: 'orderStatus',
@@ -135,6 +144,13 @@ export function renderNotification(event: NotificationEvent): NotificationConten
 				title: `Neues Angebot für ${quoted(event.requestTitle)}`,
 				body: `${event.repairerName} bietet die Reparatur für ${formatCents(event.priceCents)} an.`,
 				href: `/anfragen/${event.requestId}#angebote`
+			};
+		case 'direct_request':
+			return {
+				...base,
+				title: `Direktanfrage: ${quoted(event.requestTitle)}`,
+				body: `${event.customerName} fragt dich über deine Leistung ${quoted(event.listingTitle)} an. Nur du siehst diese Anfrage.`,
+				href: `/anfragen/${event.requestId}`
 			};
 		case 'quote_accepted':
 			return {

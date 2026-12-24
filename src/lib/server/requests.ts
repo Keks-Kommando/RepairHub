@@ -19,7 +19,7 @@ import { db } from '#lib/server/db/index.ts';
 import { category, quote, repairRequest, requestImage, user } from '#lib/server/db/schema.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { latOf, lngOf, lookupPlz, plzLocation, pointOf, UNKNOWN_PLZ } from '#lib/server/geo.ts';
-import { deletePhotos, isOwnPhotoPath, photoUrl, verifyPhoto } from '#lib/server/storage.ts';
+import { deletePhotos, photoUrl, verifyNewPhotos } from '#lib/server/storage.ts';
 import { canRenewRequest } from '#lib/status.ts';
 import {
 	MAX_PHOTOS,
@@ -29,6 +29,8 @@ import {
 import type { HandoverMode } from '#lib/handover.ts';
 import type { RequestSort } from '#lib/request-filters.ts';
 import { splitSearchQuery } from '#lib/search.ts';
+import { getListingForDirectRequest } from '#lib/server/listings.ts';
+import { notifySafely } from '#lib/server/notifications.ts';
 import type { z } from 'zod';
 
 type RequestData = z.output<typeof repairRequestSchema>;
@@ -102,7 +104,9 @@ export async function listOpenRequests(filters: {
 		eq(repairRequest.status, 'open'),
 		gt(repairRequest.expiresAt, new Date()),
 		// Requests of banned users are hidden (Technical.md 9), and come back on unban.
-		isNull(user.bannedAt)
+		isNull(user.bannedAt),
+		// Direct requests (#35) never show up in browse, search or the map; see request-visibility.ts.
+		eq(repairRequest.visibility, 'public')
 	];
 
 	if (filters.categorySlug) {
@@ -226,7 +230,13 @@ export async function getRequest(id: string) {
 			customerId: repairRequest.customerId,
 			customerName: user.name,
 			customerBanned: sql<boolean>`${user.bannedAt} is not null`,
-			hiddenAt: repairRequest.hiddenAt
+			hiddenAt: repairRequest.hiddenAt,
+			visibility: repairRequest.visibility,
+			targetRepairerId: repairRequest.targetRepairerId,
+			serviceListingId: repairRequest.serviceListingId,
+			targetRepairerName: sql<
+				string | null
+			>`(select t.name from ${user} t where t.id = ${repairRequest.targetRepairerId})`
 		})
 		.from(repairRequest)
 		.innerJoin(category, eq(repairRequest.categoryId, category.id))
@@ -234,19 +244,6 @@ export async function getRequest(id: string) {
 		.where(eq(repairRequest.id, id));
 	if (!row) return null;
 	return { ...row, photos: await listPhotos(id) };
-}
-
-/**
- * Checks photos the user just uploaded: own upload folder, and the file is a real WebP image.
- * Photos already attached to the request (`known`) are not checked again.
- */
-async function verifyNewPhotos(userId: string, paths: string[], known = new Set<string>()) {
-	const fresh = paths.filter((p) => !known.has(p));
-	if (fresh.some((p) => !isOwnPhotoPath(p, userId))) throw new DomainError('Ungültiges Foto.');
-	const ok = await Promise.all(fresh.map(verifyPhoto));
-	if (ok.includes(false)) {
-		throw new DomainError('Ein Foto ist nicht angekommen. Bitte entferne es und lade es neu hoch.');
-	}
 }
 
 function photoRows(requestId: string, paths: string[], offset = 0) {
@@ -281,21 +278,67 @@ const requestFields = (input: RequestData) => ({
 
 const newExpiry = () => new Date(Date.now() + REQUEST_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
 
-export async function createRequest(customerId: string, input: RequestData) {
+/** A direct request (#35): sent from this listing to its repairer only. */
+export type DirectTarget = { listingId: string };
+
+export async function createRequest(customerId: string, input: RequestData, direct?: DirectTarget) {
 	await requireKnownPlz(input.plz);
+	const target = direct ? await resolveDirectTarget(customerId, input, direct) : null;
 	await verifyNewPhotos(customerId, input.photos);
 	try {
 		return await db.transaction(async (tx) => {
 			const [created] = await tx
 				.insert(repairRequest)
-				.values({ customerId, ...requestFields(input), expiresAt: newExpiry() })
+				.values({
+					customerId,
+					...requestFields(input),
+					expiresAt: newExpiry(),
+					...(target
+						? {
+								visibility: 'direct' as const,
+								targetRepairerId: target.repairerId,
+								serviceListingId: target.listingId
+							}
+						: {})
+				})
 				.returning({ id: repairRequest.id });
 			await tx.insert(requestImage).values(photoRows(created.id, input.photos));
+			if (target) {
+				const [customer] = await tx
+					.select({ name: user.name })
+					.from(user)
+					.where(eq(user.id, customerId));
+				await notifySafely(tx, target.repairerId, {
+					type: 'direct_request',
+					requestId: created.id,
+					requestTitle: input.title,
+					customerName: customer?.name ?? 'Jemand',
+					listingTitle: target.listingTitle
+				});
+			}
 			return created;
 		});
 	} catch (e) {
 		rethrowPhotoReuse(e);
 	}
+}
+
+/**
+ * Checks the listing a direct request is sent from: public, not the customer's own, and the
+ * request's handover modes are ones the listing offers (else the repairer couldn't quote).
+ */
+async function resolveDirectTarget(customerId: string, input: RequestData, direct: DirectTarget) {
+	const listing = await getListingForDirectRequest(direct.listingId, customerId);
+	if (!listing) {
+		throw new DomainError(
+			'Diese Leistung ist nicht mehr verfügbar. Du kannst eine öffentliche Anfrage stellen.'
+		);
+	}
+	const offered = new Set(listing.handoverModes);
+	if (input.handoverModes.some((m) => !offered.has(m))) {
+		throw new DomainError('Wähle nur Übergabearten, die diese Leistung anbietet.');
+	}
+	return { listingId: listing.id, repairerId: listing.repairerId, listingTitle: listing.title };
 }
 
 /**
@@ -438,4 +481,34 @@ export async function listOwnRequests(customerId: string) {
 		.where(eq(repairRequest.customerId, customerId))
 		.groupBy(repairRequest.id)
 		.orderBy(desc(repairRequest.createdAt));
+}
+
+/**
+ * Direct requests sent to this repairer (#35), newest first, with whether they already quoted.
+ * Hidden ones and those of banned customers are left out, like everywhere else.
+ */
+export async function listDirectRequestsFor(repairerId: string) {
+	return db
+		.select({
+			id: repairRequest.id,
+			title: repairRequest.title,
+			status: repairRequest.status,
+			expiresAt: repairRequest.expiresAt,
+			createdAt: repairRequest.createdAt,
+			customerName: user.name,
+			quoted: sql<boolean>`exists (select 1 from ${quote} q
+				where q.request_id = ${repairRequest.id} and q.repairer_id = ${repairerId})`
+		})
+		.from(repairRequest)
+		.innerJoin(user, eq(repairRequest.customerId, user.id))
+		.where(
+			and(
+				eq(repairRequest.visibility, 'direct'),
+				eq(repairRequest.targetRepairerId, repairerId),
+				isNull(repairRequest.hiddenAt),
+				isNull(user.bannedAt)
+			)
+		)
+		.orderBy(desc(repairRequest.createdAt))
+		.limit(50);
 }

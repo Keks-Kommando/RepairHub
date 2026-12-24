@@ -89,6 +89,19 @@ async function verifyImage(bucket: string, path: string): Promise<boolean> {
 	return isType && total <= PHOTO_MAX_BYTES;
 }
 
+/**
+ * Checks photos the user just uploaded: own upload folder, and the file is a real WebP image.
+ * Photos already attached (to the request or listing) (`known`) are not checked again.
+ */
+export async function verifyNewPhotos(userId: string, paths: string[], known = new Set<string>()) {
+	const fresh = paths.filter((p) => !known.has(p));
+	if (fresh.some((p) => !isOwnPhotoPath(p, userId))) throw new DomainError('Ungültiges Foto.');
+	const ok = await Promise.all(fresh.map(verifyPhoto));
+	if (ok.includes(false)) {
+		throw new DomainError('Ein Foto ist nicht angekommen. Bitte entferne es und lade es neu hoch.');
+	}
+}
+
 /** Best effort: a leftover file only costs storage, so failures are logged, not thrown. */
 export function deletePhotos(paths: string[]) {
 	return deleteFiles(STORAGE_BUCKET, paths);
