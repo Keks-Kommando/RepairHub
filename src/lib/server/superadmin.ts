@@ -24,6 +24,7 @@ import {
 	adminLog,
 	category,
 	conversation,
+	hiddenRequest,
 	message,
 	emailOutbox,
 	messageImage,
@@ -35,6 +36,7 @@ import {
 	listingImage,
 	repairerProfile,
 	requestImage,
+	savedRequest,
 	serviceListing,
 	session,
 	user,
@@ -436,6 +438,9 @@ export async function anonymiseInTx(tx: Tx, userId: string) {
 		chatPaths = [...chatPaths, ...sentImages.map((i) => i.path)];
 	}
 	await tx.delete(notification).where(eq(notification.userId, userId));
+	// Merkliste and hidden requests (#62, #63): the user row stays, so no cascade does it.
+	await tx.delete(savedRequest).where(eq(savedRequest.userId, userId));
+	await tx.delete(hiddenRequest).where(eq(hiddenRequest.userId, userId));
 	// Their emails in the outbox (#51) too.
 	await tx.delete(emailOutbox).where(eq(emailOutbox.userId, userId));
 	return { photoPaths, chatPaths: [...new Set(chatPaths)] };

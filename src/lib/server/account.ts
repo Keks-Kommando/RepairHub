@@ -33,6 +33,7 @@ import {
 	storageEnabled
 } from '#lib/server/storage.ts';
 import { anonymiseInTx, closePayoutAccount } from '#lib/server/superadmin.ts';
+import { exportSavedAndHidden } from '#lib/server/saved-requests.ts';
 
 /** Signed links in the export work this long (the chat images are private). */
 export const EXPORT_LINK_HOURS = 24;
@@ -197,6 +198,8 @@ export async function exportUserData(userId: string) {
 		.from(report)
 		.where(eq(report.reporterId, userId))
 		.orderBy(asc(report.createdAt));
+	// Merkliste and hidden requests of the swipe view (#62, #63).
+	const { merkliste, ausgeblendet } = await exportSavedAndHidden(userId);
 
 	const roleIn = (o: typeof order.$inferSelect) =>
 		o.customerId === userId ? 'Auftraggeber' : 'Reparateur';
@@ -372,7 +375,9 @@ export async function exportUserData(userId: string) {
 			status: r.status,
 			ergebnis: r.resolutionAction,
 			am: r.createdAt
-		}))
+		})),
+		merkliste,
+		ausgeblendeteAnfragen: ausgeblendet
 	};
 }
 

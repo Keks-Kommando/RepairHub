@@ -16,7 +16,15 @@ import {
 	type SQL
 } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { category, quote, repairRequest, requestImage, user } from '#lib/server/db/schema.ts';
+import {
+	category,
+	hiddenRequest,
+	quote,
+	repairRequest,
+	requestImage,
+	savedRequest,
+	user
+} from '#lib/server/db/schema.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { latOf, lngOf, lookupPlz, plzLocation, pointOf, UNKNOWN_PLZ } from '#lib/server/geo.ts';
 import { deletePhotos, photoUrl, thumbUrl, verifyNewPhotos } from '#lib/server/storage.ts';
@@ -117,6 +125,12 @@ export async function listOpenRequests(filters: {
 	limit?: number;
 	/** false: no cover photo (`coverUrl` is null), for the map. */
 	withCover?: boolean;
+	/**
+	 * The swipe stack of this repairer (#62): leaves out their own requests, ones they hid or
+	 * saved to the Merkliste, ones they already have an open or accepted quote on, and ones an
+	 * admin hid after a report.
+	 */
+	forRepairerId?: string;
 }) {
 	const conditions: SQL[] = [
 		eq(repairRequest.status, 'open'),
@@ -140,6 +154,8 @@ export async function listOpenRequests(filters: {
 	}
 
 	if (filters.customerId) conditions.push(eq(repairRequest.customerId, filters.customerId));
+
+	if (filters.forRepairerId) conditions.push(swipeableFor(filters.forRepairerId));
 
 	// German full-text search (#27). A query of only stopwords ("die", "und") has no lexemes;
 	// then the old substring match on title and description is used instead.
@@ -224,6 +240,17 @@ export async function listOpenRequests(filters: {
 		.orderBy(...orderBy)
 		.limit(limit);
 	return rows.map(withCoverUrl);
+}
+
+/** The swipe stack's extra conditions, see `forRepairerId`. */
+function swipeableFor(repairerId: string): SQL {
+	return and(
+		ne(repairRequest.customerId, repairerId),
+		isNull(repairRequest.hiddenAt),
+		sql`not exists (select 1 from ${hiddenRequest} h where h.request_id = ${repairRequest.id} and h.user_id = ${repairerId})`,
+		sql`not exists (select 1 from ${savedRequest} s where s.request_id = ${repairRequest.id} and s.user_id = ${repairerId})`,
+		sql`not exists (select 1 from ${quote} q where q.request_id = ${repairRequest.id} and q.repairer_id = ${repairerId} and q.status in ('pending', 'accepted'))`
+	)!;
 }
 
 /**

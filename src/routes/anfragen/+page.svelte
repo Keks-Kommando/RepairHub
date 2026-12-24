@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import CardsThree from 'phosphor-svelte/lib/CardsThree';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import { page } from '$app/state';
 	import RequestCard from '#lib/components/RequestCard.svelte';
@@ -29,6 +30,21 @@
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
 	<h1 class="text-3xl font-semibold tracking-tight">Reparaturanfragen</h1>
+	<div class="ml-auto flex items-center gap-3 text-sm">
+		<!-- Swipe through the same search, one card at a time (#62). -->
+		<a
+			href="/anfragen/swipe{page.url.search}"
+			class="inline-flex tap items-center gap-1 rounded-md bg-raised px-3 py-1.5 font-semibold hover:bg-edge"
+		>
+			<CardsThree size={16} weight="duotone" class="text-emerald-400" />
+			Durchswipen
+		</a>
+		{#if page.data.user}
+			<a href="/anfragen/merkliste" class="tap font-medium text-neutral-300 hover:text-neutral-100"
+				>Merkliste</a
+			>
+		{/if}
+	</div>
 	<nav class="flex rounded-lg bg-surface p-1 text-sm" aria-label="Ansicht">
 		{#each [['liste', 'Liste'], ['karte', 'Karte']] as const as [view, label] (view)}
 			<a
