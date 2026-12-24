@@ -17,7 +17,9 @@ export default defineConfig({
 		locale: 'de-DE',
 		timezoneId: 'Europe/Berlin',
 		trace: 'retain-on-failure',
-		screenshot: 'only-on-failure'
+		screenshot: 'only-on-failure',
+		// #60: the PWA service worker must not cache or intercept anything during the flows.
+		serviceWorkers: 'block'
 	},
 	projects: [
 		{

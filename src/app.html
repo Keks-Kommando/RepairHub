@@ -7,6 +7,25 @@
 			content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
 		/>
 		<meta name="text-scale" content="scale" />
+		<!-- #60 PWA: install as an app on Android/Chrome and iOS Safari. -->
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<meta name="theme-color" content="#181818" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-title" content="RepairHub" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+		<script>
+			// Chrome fires this once, early, on any page; keep it for the install button in the
+			// settings (InstallApp.svelte). No preventDefault: the browser's own install UI stays.
+			addEventListener('beforeinstallprompt', (event) => {
+				window.__installPrompt = event;
+				dispatchEvent(new Event('installpromptready'));
+			});
+			addEventListener('appinstalled', () => {
+				window.__installPrompt = undefined;
+			});
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

@@ -3,6 +3,7 @@
 	import { isDeleteConfirmed } from '#lib/account.ts';
 	import { emailNotificationLabels, emailNotificationTypes } from '#lib/notifications.ts';
 	import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
+	import InstallApp from '#lib/components/InstallApp.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -246,6 +247,8 @@
 			{@render savedNote('notifications', 'Gespeichert.')}
 		</div>
 	</form>
+
+	<InstallApp />
 
 	<section class="space-y-4 rounded-xl bg-surface p-6">
 		<div>
