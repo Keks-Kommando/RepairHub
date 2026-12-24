@@ -25,7 +25,22 @@ export default defineConfig({
 					name: 'server',
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}'],
-					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
+					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', 'src/**/*.db.spec.ts']
+				}
+			},
+			{
+				// Server logic against a real, throwaway Postgres database (src/test/db-global-setup.ts)
+				// with Stripe faked. One file at a time, because they share that database.
+				extends: './vite.config.ts',
+				test: {
+					name: 'db',
+					environment: 'node',
+					include: ['src/**/*.db.spec.ts'],
+					globalSetup: ['src/test/db-global-setup.ts'],
+					setupFiles: ['src/test/db-setup.ts'],
+					fileParallelism: false,
+					testTimeout: 20_000,
+					hookTimeout: 60_000
 				}
 			}
 		]
