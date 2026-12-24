@@ -29,9 +29,9 @@ export default defineConfig({
 		},
 		{
 			// Flows 1–3 once more on a phone-sized screen (Chromium with iPhone metrics), plus the
-			// sideways-scroll guard for every logged-in page (#59).
+			// sideways-scroll guard for every logged-in page (#59), and swiping (#62).
 			name: 'mobile',
-			testMatch: /(marketplace|layout)\.spec\.ts/,
+			testMatch: /(marketplace|layout|swipe)\.spec\.ts/,
 			use: { ...devices['iPhone 13'], browserName: 'chromium' }
 		}
 	],

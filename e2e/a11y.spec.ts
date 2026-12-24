@@ -134,6 +134,17 @@ test.beforeAll(async ({ browser }) => {
 	ids.customerId = await userId(people.customer.email);
 	ids.repairerId = await userId(people.repairer.email);
 
+	// One more request on the repairer's Merkliste (#63), so its quote form gets audited too.
+	const [cat] = await sql<{ id: string }[]>`
+		select id from category where parent_id is not null order by name limit 1`;
+	const [saved] = await sql<{ id: string }[]>`
+		insert into repair_request (title, description, category_id, customer_id, plz, city,
+			handover_modes, expires_at)
+		values ('E2E A11y Wasserkocher pfeift', 'E2E: Er pfeift beim Kochen sehr laut.', ${cat.id},
+			${ids.customerId}, '10115', 'Berlin', '{shipping,dropoff}', now() + interval '30 days')
+		returning id`;
+	await sql`insert into saved_request (user_id, request_id) values (${ids.repairerId}, ${saved.id})`;
+
 	// A service listing with a photo, through the real form (listings pages).
 	await go(repairer, '/profil/meine-leistungen/neu');
 	await repairer.waitForLoadState('networkidle');
@@ -231,6 +242,17 @@ const routes: [string, () => string, string, ((page: Page) => Promise<void>)?][]
 		}
 	],
 	['repairer', () => `/anfragen/${ids.request}`, 'anfrage-als-reparateur'],
+	['repairer', () => '/anfragen/swipe', 'swipe'],
+	[
+		'repairer',
+		() => '/anfragen/swipe',
+		'swipe-merkliste-offen',
+		async (page) => {
+			await page.getByRole('button', { name: /^Merkliste \d+$/ }).click();
+			await expect(page.locator('dialog[open]')).toBeVisible();
+		}
+	],
+	['repairer', () => '/anfragen/merkliste', 'merkliste'],
 	['repairer', () => '/profil/meine-angebote', 'meine-angebote'],
 	['repairer', () => '/profil/meine-leistungen', 'meine-leistungen'],
 	['repairer', () => '/profil/meine-leistungen/neu', 'leistung-neu'],
