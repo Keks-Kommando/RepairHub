@@ -256,6 +256,12 @@ test('dialogs close with Esc and give focus back', async () => {
 	await page.keyboard.press('Escape');
 	await expect(page.locator('dialog[open]')).toHaveCount(0);
 	await expect(report).toBeFocused();
+	// "Abbrechen" by keyboard closes it too, without the same Enter reopening it.
+	await page.keyboard.press('Enter');
+	await page.locator('dialog[open]').getByRole('button', { name: 'Abbrechen' }).focus();
+	await page.keyboard.press('Enter');
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	await expect(report).toBeFocused();
 
 	await go(page, `/nachrichten/${ids.chat}`);
 	const image = page.getByRole('button', { name: /groß anzeigen/ }).first();
@@ -263,6 +269,11 @@ test('dialogs close with Esc and give focus back', async () => {
 	await page.keyboard.press('Enter');
 	await expect(page.locator('dialog[open]')).toBeVisible();
 	await page.keyboard.press('Escape');
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	await expect(image).toBeFocused();
+	await page.keyboard.press('Enter');
+	await page.locator('dialog[open]').getByRole('button', { name: 'Schließen' }).focus();
+	await page.keyboard.press('Enter');
 	await expect(page.locator('dialog[open]')).toHaveCount(0);
 	await expect(image).toBeFocused();
 });
@@ -286,4 +297,24 @@ test('request photos have alt text', async () => {
 	for (const img of await images.all()) {
 		expect((await img.getAttribute('alt'))?.trim(), 'photo alt').toBeTruthy();
 	}
+});
+
+test('confirm popover: Esc and "Abbrechen" close it and focus returns to the trigger', async () => {
+	const page = pages.admin;
+	await go(page, `/admin/anfragen/${ids.request}`);
+	const trigger = page.locator('summary', { hasText: 'Anfrage löschen' });
+	await trigger.focus();
+	await page.keyboard.press('Enter');
+	const popover = page.getByRole('alertdialog', { name: 'Anfrage löschen' });
+	await expect(popover).toBeVisible();
+	await page.keyboard.press('Tab');
+	await expect(popover.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(popover).toBeHidden();
+	await expect(trigger).toBeFocused();
+	await page.keyboard.press('Enter');
+	await popover.getByRole('button', { name: 'Abbrechen' }).focus();
+	await page.keyboard.press('Enter');
+	await expect(popover).toBeHidden();
+	await expect(trigger).toBeFocused();
 });

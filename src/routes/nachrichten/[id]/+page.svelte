@@ -99,9 +99,12 @@
 		}
 	}
 
-	function detach(index: number) {
+	async function detach(index: number) {
 		URL.revokeObjectURL(attachments[index].preview);
 		attachments = attachments.filter((_, i) => i !== index);
+		// The focused remove button is gone; keyboard users continue at "Bilder anhängen".
+		await tick();
+		fileInput?.focus();
 	}
 
 	// Lightbox: the images of one message, one shown big.
@@ -218,7 +221,15 @@
 		</div>
 	</header>
 
-	<div bind:this={list} class="flex-1 space-y-2 overflow-y-auto p-4">
+	<!-- A log: new messages from polling are read out; focusable so the keyboard can scroll it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div
+		bind:this={list}
+		role="log"
+		aria-label="Verlauf"
+		tabindex="0"
+		class="flex-1 space-y-2 overflow-y-auto p-4"
+	>
 		{#each messages as m, i (m.id)}
 			{@const mine = m.senderId === data.userId}
 			{#if i === 0 || !sameDay(messages[i - 1].createdAt, m.createdAt)}
@@ -301,7 +312,7 @@
 			<p class="mb-2 text-sm text-red-400" role="alert">{form.message}</p>
 		{/if}
 		{#if imageProblem}
-			<p class="mb-2 text-sm text-red-400">{imageProblem}</p>
+			<p class="mb-2 text-sm text-red-400" role="alert">{imageProblem}</p>
 		{/if}
 		{#each attachments as a (a.path)}
 			<input type="hidden" name="images" value={a.path} />
@@ -377,7 +388,10 @@
 	<!-- Lightbox (#40): click outside or Esc closes, arrows step through the message's images. -->
 	<dialog
 		bind:this={dialog}
-		onclose={() => (lightbox = null)}
+		onclose={() => {
+			// The close event comes a moment later; reopened by then (fast Esc + Enter), keep it.
+			if (!dialog?.open) lightbox = null;
+		}}
 		onkeydown={onLightboxKey}
 		onclick={(e) => e.target === dialog && dialog?.close()}
 		class="m-auto max-h-[92dvh] max-w-[92vw] bg-transparent p-0 backdrop:bg-black/85"
