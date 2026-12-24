@@ -2,7 +2,7 @@
 	import LegalPage from '#lib/components/LegalPage.svelte';
 </script>
 
-<LegalPage title="Allgemeine Geschäftsbedingungen" updated="23. Dezember 2026">
+<LegalPage title="Allgemeine Geschäftsbedingungen" updated="24. Dezember 2026">
 	<h2>1. Worum es geht</h2>
 	<p>
 		RepairHub ist eine Online-Plattform, auf der Menschen mit einem kaputten Gegenstand („Kundinnen
@@ -59,11 +59,46 @@
 		</li>
 	</ul>
 
-	<h2>5. Preis, Provision und Bezahlung</h2>
+	<h2>5. Leistungen und Direktanfragen</h2>
 	<ul>
 		<li>
-			Der Kunde zahlt den Preis aus dem angenommenen Angebot, für ihn fallen keine weiteren Gebühren
-			bei RepairHub an.
+			Reparateure können unter „Meine Leistungen“ ihre Leistungen anbieten (Titel, Beschreibung,
+			Fotos, Übergabearten und einen Preis „ab … €“ oder „Preis auf Anfrage“). Der Preis einer
+			Leistung ist nur ein Richtwert. Verbindlich ist erst der Preis im Angebot, das der Kunde
+			annimmt.
+		</li>
+		<li>
+			Leistungen müssen wahr sein und dürfen nur Arbeiten zeigen, die der Reparateur selbst
+			anbietet. Fotos müssen eigene sein oder genutzt werden dürfen. Für Leistungen gelten auch die
+			Regeln in Punkt 11, Kontaktdaten gehören also nicht hinein.
+		</li>
+		<li>
+			Über eine Leistung kann der Kunde eine <strong>Direktanfrage</strong> an genau diesen Reparateur
+			schicken. Sie ist nicht öffentlich: Nur der Kunde, dieser Reparateur und die Admins sehen sie, und
+			nur dieser Reparateur kann ein Angebot abgeben. Danach läuft alles wie bei einer normalen Anfrage,
+			mit denselben Fristen, Preisen und Gebühren.
+		</li>
+		<li>
+			Leistungen können über „Melden“ angezeigt werden. Admins können gemeldete Leistungen
+			ausblenden und bei Verstößen das Konto sperren.
+		</li>
+	</ul>
+
+	<h2>6. Preis, Provision und Bezahlung</h2>
+	<ul>
+		<li>
+			Der Kunde zahlt den Preis aus dem angenommenen Angebot und dazu eine
+			<strong>Servicegebühr (Käuferschutz) von 1,5 % des Reparaturpreises plus 0,25 €</strong>
+			(auf den Cent gerundet). Beispiel: Bei 80,00 € Reparaturpreis sind das 1,45 €, du zahlst also 81,45
+			€. Die Servicegebühr ist für jede Zahlungsart gleich; ein Aufschlag für bestimmte Zahlungsarten
+			wird nicht erhoben. Das Angebot und die Auftragsseite zeigen den Gesamtbetrag vor der Bezahlung
+			an.
+		</li>
+		<li>
+			Die Servicegebühr bekommt RepairHub für die sichere Abwicklung (Geld wird bis zum Abschluss
+			zurückgehalten, Streitfall-Prüfung). Sie wird nur erstattet, wenn der Kunde den
+			<strong>vollen Betrag</strong> zurückbekommt (Stornierung oder volle Erstattung im Streitfall),
+			sonst nicht.
 		</li>
 		<li>
 			Bezahlt wird über unseren Zahlungsdienstleister <strong>Stripe</strong>. Ein Auftrag, der
@@ -74,10 +109,10 @@
 			geht es an den Reparateur.
 		</li>
 		<li>
-			RepairHub behält eine <strong>Provision von 3 %</strong> des Auftragspreises ein. Der Reparateur
-			bekommt den Preis abzüglich dieser Provision. Der Satz wird bei jedem Auftrag gespeichert, wenn
-			er entsteht: Ändert sich die Provision später, gilt für bestehende Aufträge weiter ihr eigener Satz.
-			Die Auftragsseite zeigt ihn an.
+			RepairHub behält vom Reparateur eine <strong>Provision von 3 %</strong> des Reparaturpreises ein
+			(die Servicegebühr zählt dabei nicht mit). Der Reparateur bekommt den Preis abzüglich dieser Provision.
+			Der Satz wird bei jedem Auftrag gespeichert, wenn er entsteht: Ändert sich die Provision später,
+			gilt für bestehende Aufträge weiter ihr eigener Satz. Die Auftragsseite zeigt ihn an.
 		</li>
 		<li>
 			Hat der Reparateur noch kein aktives Auszahlungskonto, wird die Auszahlung gehalten und
@@ -85,7 +120,7 @@
 		</li>
 	</ul>
 
-	<h2>6. Ablauf eines Auftrags</h2>
+	<h2>7. Ablauf eines Auftrags</h2>
 	<ol>
 		<li>Der Kunde bezahlt, danach sehen beide Seiten die nötigen Adressen.</li>
 		<li>Das Gerät wird übergeben, der Reparateur meldet „Gerät erhalten“ und repariert.</li>
@@ -97,7 +132,7 @@
 		</li>
 	</ol>
 
-	<h2>7. Stornierung</h2>
+	<h2>8. Stornierung</h2>
 	<ul>
 		<li>
 			Beide Seiten können einen Auftrag stornieren, <strong
@@ -105,17 +140,18 @@
 			>, also bevor der Reparateur „Gerät erhalten“ meldet.
 		</li>
 		<li>
-			War der Auftrag schon bezahlt, bekommt der Kunde den <strong>vollen Betrag</strong> zurück. Die
-			Gutschrift dauert je nach Zahlungsart ein paar Tage. Eine Provision fällt dann nicht an.
+			War der Auftrag schon bezahlt, bekommt der Kunde den <strong>vollen Betrag</strong> zurück, also
+			Reparaturpreis und Servicegebühr. Die Gutschrift dauert je nach Zahlungsart ein paar Tage. Eine
+			Provision fällt dann nicht an.
 		</li>
 		<li>Nach einer Stornierung ist die Anfrage wieder offen.</li>
 		<li>
 			Hat die Arbeit begonnen, ist eine Stornierung über RepairHub nicht mehr möglich. Bei Problemen
-			hilft dann der Streitfall (Punkt 8).
+			hilft dann der Streitfall (Punkt 9).
 		</li>
 	</ul>
 
-	<h2>8. Probleme und Streitfälle</h2>
+	<h2>9. Probleme und Streitfälle</h2>
 	<ul>
 		<li>
 			Der Kunde kann ab der Bezahlung bis zur Bestätigung <strong>einmal pro Auftrag</strong> ein Problem
@@ -128,8 +164,9 @@
 		<li>
 			Ein Admin von RepairHub entscheidet mit Begründung: volle Erstattung an den Kunden, Auszahlung
 			an den Reparateur, eine Teilerstattung oder halbe-halbe. Bei einer Teilerstattung bekommt der
-			Reparateur den Rest abzüglich der Provision. Die Entscheidung ist endgültig innerhalb von
-			RepairHub.
+			Reparateur den Rest abzüglich der Provision. Bei voller Erstattung bekommt der Kunde auch die
+			Servicegebühr zurück, in allen anderen Fällen behält RepairHub sie. Die Entscheidung ist
+			endgültig innerhalb von RepairHub.
 		</li>
 		<li>
 			Der Weg zu den Gerichten bleibt beiden Seiten offen. Die Entscheidung auf RepairHub ersetzt
@@ -137,7 +174,7 @@
 		</li>
 	</ul>
 
-	<h2>9. Bewertungen</h2>
+	<h2>10. Bewertungen</h2>
 	<ul>
 		<li>
 			Nach einem abgeschlossenen Auftrag können sich Kunde und Reparateur innerhalb von
@@ -153,7 +190,7 @@
 		</li>
 	</ul>
 
-	<h2>10. Was nicht erlaubt ist</h2>
+	<h2>11. Was nicht erlaubt ist</h2>
 	<ul>
 		<li>Beleidigungen, Drohungen, Spam, Betrug und rechtswidrige Inhalte.</li>
 		<li>Anfragen für gestohlene, gefälschte oder gefährliche Gegenstände.</li>
@@ -168,12 +205,12 @@
 		</li>
 	</ul>
 	<p>
-		Jeder kann Inhalte und Nutzer über „Melden“ anzeigen. Bei Verstößen können Admins Anfragen
-		ausblenden, Bewertungen entfernen und Konten sperren. Ein gesperrtes Konto wird überall
-		abgemeldet und kann sich nicht mehr anmelden.
+		Jeder kann Inhalte und Nutzer über „Melden“ anzeigen. Bei Verstößen können Admins Anfragen und
+		Leistungen ausblenden, Bewertungen entfernen und Konten sperren. Ein gesperrtes Konto wird
+		überall abgemeldet und kann sich nicht mehr anmelden.
 	</p>
 
-	<h2>11. Konto löschen</h2>
+	<h2>12. Konto löschen</h2>
 	<ul>
 		<li>
 			Du kannst dein Konto jederzeit unter Profil → Einstellungen löschen. Vorher kannst du deine
@@ -184,14 +221,14 @@
 			gesperrt. Unbezahlte Aufträge werden beim Löschen storniert.
 		</li>
 		<li>
-			Deine Anfragen, Angebote, Fotos, Chat-Bilder, Adresse und Anmeldedaten werden gelöscht.
-			Aufträge, Nachrichten und Bewertungen bleiben für die andere Seite und die Buchhaltung
-			erhalten, aber ohne deinen Namen („Gelöschter Nutzer“). Mehr dazu in der
+			Deine Anfragen, Angebote, Leistungen, Fotos, Chat-Bilder, Adresse und Anmeldedaten werden
+			gelöscht. Aufträge, Nachrichten und Bewertungen bleiben für die andere Seite und die
+			Buchhaltung erhalten, aber ohne deinen Namen („Gelöschter Nutzer“). Mehr dazu in der
 			<a href="/datenschutz">Datenschutzerklärung</a>.
 		</li>
 	</ul>
 
-	<h2>12. Haftung</h2>
+	<h2>13. Haftung</h2>
 	<p>
 		RepairHub haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei Schäden an Leben,
 		Körper und Gesundheit. Im Übrigen haftet RepairHub nur für die Verletzung wesentlicher Pflichten
@@ -199,7 +236,7 @@
 		Reparateur. Wir bemühen uns, dass RepairHub erreichbar ist, können das aber nicht garantieren.
 	</p>
 
-	<h2>13. Änderungen und Schluss</h2>
+	<h2>14. Änderungen und Schluss</h2>
 	<ul>
 		<li>
 			Ändern sich diese Bedingungen, informieren wir dich vorher. Für bestehende Aufträge gelten die

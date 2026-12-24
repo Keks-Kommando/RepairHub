@@ -2,7 +2,7 @@
 	import LegalPage from '#lib/components/LegalPage.svelte';
 </script>
 
-<LegalPage title="Datenschutzerklärung" updated="23. Dezember 2026">
+<LegalPage title="Datenschutzerklärung" updated="24. Dezember 2026">
 	<h2>1. Verantwortlich</h2>
 	<p>
 		Verantwortlich für die Verarbeitung deiner Daten auf RepairHub ist das Team, das im
@@ -37,7 +37,12 @@
 	<ul>
 		<li>
 			<strong>Öffentlich sichtbar</strong> sind deine Anfragen mit Fotos, dein Name, deine PLZ und dein
-			Ort sowie dein Profil und Bewertungen. Die genaue Adresse ist nie öffentlich.
+			Ort sowie dein Profil und Bewertungen, bei Reparateuren auch ihre aktiven Leistungen mit Fotos und
+			Preisangabe. Die genaue Adresse ist nie öffentlich.
+		</li>
+		<li>
+			<strong>Direktanfragen</strong>, die du über eine Leistung an einen bestimmten Reparateur
+			schickst, sind nicht öffentlich. Sie sehen nur du, dieser Reparateur und die Admins.
 		</li>
 		<li>
 			<strong>Deine Adresse</strong> sieht nur die andere Seite eines Auftrags, und nur von der Bezahlung
@@ -50,7 +55,7 @@
 		</li>
 		<li>
 			Bei Reparateuren zusätzlich: Firmenname und USt-IdNr. (nie öffentlich), Kategorien,
-			Einsatzradius und Übergabearten.
+			Einsatzradius, Übergabearten und die angelegten Leistungen.
 		</li>
 	</ul>
 	<p>
@@ -60,9 +65,9 @@
 	<h3>Zahlungen und Auszahlungen</h3>
 	<p>
 		Die Zahlung gibst du direkt auf der Seite von Stripe ein. Wir sehen deine Karten- oder
-		Kontodaten nicht, sondern nur, ob und wie viel bezahlt wurde. Reparateure geben die für
-		Auszahlungen nötigen Angaben (z. B. Identität und Bankverbindung) direkt bei Stripe an. Wir
-		speichern nur die Kennung des Stripe-Kontos und ob es aktiv ist.
+		Kontodaten nicht, sondern nur, ob und wie viel bezahlt wurde (Reparaturpreis und Servicegebühr).
+		Reparateure geben die für Auszahlungen nötigen Angaben (z. B. Identität und Bankverbindung)
+		direkt bei Stripe an. Wir speichern nur die Kennung des Stripe-Kontos und ob es aktiv ist.
 	</p>
 
 	<h3>E-Mails</h3>
@@ -174,7 +179,7 @@
 			am Tag). Andere Personen erscheinen darin nur mit Namen.
 		</li>
 		<li>
-			Dort kannst du auch dein Konto löschen. Gelöscht werden Anfragen, Angebote, Fotos,
+			Dort kannst du auch dein Konto löschen. Gelöscht werden Anfragen, Angebote, Leistungen, Fotos,
 			Chat-Bilder, Adresse, Benachrichtigungen und Anmeldedaten. Aufträge, Nachrichten und
 			Bewertungen bleiben für die andere Seite und die Buchhaltung erhalten, aber als „Gelöschter
 			Nutzer“ (Art. 17 Abs. 3 DSGVO). Ein Auszahlungskonto bei Stripe wird geschlossen.
