@@ -53,13 +53,15 @@ test('creating the demo data twice leaves one set', async () => {
 	const [{ requests }] =
 		await sql`select count(*)::int as requests from repair_request where is_test and customer_id like 'demo-%'`;
 	expect(requests).toBe(23);
-	// Only the second run's photos are left in storage.
+	// Only the second run's photos are left in storage, each with its thumbnail.
 	const [{ photos }] = await sql`select
 		(select count(*) from request_image ri join repair_request r on r.id = ri.request_id
 			where r.customer_id like 'demo-%')
 		+ (select count(*) from listing_image li join service_listing l on l.id = li.listing_id
 			where l.repairer_id like 'demo-%') as photos`;
-	expect(await demoFiles()).toHaveLength(Number(photos));
+	const files = await demoFiles();
+	expect(files.filter((f) => !f.endsWith('_thumb.webp'))).toHaveLength(Number(photos));
+	expect(files.filter((f) => f.endsWith('_thumb.webp'))).toHaveLength(Number(photos));
 });
 
 test('the marketplace shows the demo data', async ({ page }) => {
@@ -74,9 +76,12 @@ test('the marketplace shows the demo data', async ({ page }) => {
 	await go(page, '/anfragen');
 	await page.getByText('iPhone 12: Display gesprungen').click();
 	await expect(page.getByRole('heading', { name: 'iPhone 12: Display gesprungen' })).toBeVisible();
-	const photos = page.locator('img[src*="/demo-lena-hofmann/"]');
-	await expect(photos.first()).toBeVisible();
-	expect(await photos.first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800);
+	const main = page.getByAltText(/^Foto 1 von iPhone 12/);
+	await expect(main).toHaveAttribute('src', /\/demo-lena-hofmann\//);
+	await expect.poll(() => main.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800);
+	// The photo strip below loads the 384 px thumbnails.
+	const strip = page.locator('main button img[src*="/demo-lena-hofmann/"]');
+	await expect(strip.first()).toHaveAttribute('src', /_thumb\.webp$/);
 
 	// A repairer page with listings and reviews.
 	await go(page, '/reparateure/demo-radwerk-siegsdorf');
