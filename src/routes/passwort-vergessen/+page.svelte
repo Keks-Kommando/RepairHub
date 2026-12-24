@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { fieldAria } from '#lib/field-aria.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -35,12 +36,16 @@
 					name="email"
 					required
 					autocomplete="email"
+					{...fieldAria(
+						form && 'invalid' in form && form.invalid ? form.message : '',
+						'reset-error'
+					)}
 					value={form?.email ?? ''}
 					class="mt-1 w-full rounded-md border-edge"
 				/>
 			</label>
 			{#if form && 'message' in form}
-				<p class="text-sm text-red-400" role="alert">{form.message}</p>
+				<p id="reset-error" class="text-sm text-red-400" role="alert">{form.message}</p>
 			{/if}
 			<button
 				class="w-full rounded-md bg-emerald-400 py-2 font-semibold text-neutral-950 hover:bg-emerald-300"

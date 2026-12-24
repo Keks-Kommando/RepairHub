@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '../src/lib/server/db/schema.ts';
+import { withThumbPaths } from '../src/lib/photo-paths.ts';
 import { seedDemoData, wipeDemoData, type DemoDeps } from '../src/lib/server/demo-data/seed.ts';
 
 const args = new Set(process.argv.slice(2));
@@ -66,7 +67,7 @@ const deps: DemoDeps = {
 		});
 		if (!res.ok) throw new Error(`Storage upload failed: ${res.status} ${await res.text()}`);
 	},
-	deletePhotos: (paths) => remove(photoBucket, paths),
+	deletePhotos: (paths) => remove(photoBucket, withThumbPaths(paths)),
 	deleteChatImages: (paths) => remove(chatBucket, paths)
 };
 

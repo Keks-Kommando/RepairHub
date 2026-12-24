@@ -29,8 +29,10 @@ import {
 } from '../../test/db.ts';
 
 // Photo uploads live in Supabase Storage; here every uploaded file is "there" unless a test says no.
+// A thumbnail is only "there" for the photo paths a test puts into `thumbUploads`.
 // verifyNewPhotos (shared with listings) calls verifyPhoto inside storage.ts, where a module mock
 // can't reach it, so the mock rebuilds it on the mocked verifyPhoto: same rules, no Supabase.
+const thumbUploads = vi.hoisted(() => new Set<string>());
 vi.mock('#lib/server/storage.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/server/storage.ts')>();
 	const { DomainError } = await import('#lib/server/errors.ts');
@@ -49,6 +51,7 @@ vi.mock('#lib/server/storage.ts', async (importOriginal) => {
 					'Ein Foto ist nicht angekommen. Bitte entferne es und lade es neu hoch.'
 				);
 			}
+			return new Set(fresh.filter((p) => thumbUploads.has(p)));
 		}
 	};
 });
@@ -233,6 +236,33 @@ describeDb('creating and editing a request', () => {
 		expect(row.expiresAt.getTime()).toBeGreaterThan(daysFromNow(29.9).getTime());
 		const edit = await getRequestForEdit(created!.id, customer.id);
 		expect(edit?.request.photos.map((p) => p.path)).toEqual(photos);
+	});
+
+	it('remembers which photos have a thumbnail, also across an edit, and cards use it', async () => {
+		const customer = await createUser();
+		const [withThumb, without, added] = [
+			photo(customer.id),
+			photo(customer.id),
+			photo(customer.id)
+		];
+		thumbUploads.add(withThumb).add(added);
+		const { id } = (await createRequestFromForm(
+			customer.id,
+			await formInput(customer.id, [withThumb, without])
+		))!;
+		const hasThumb = async () =>
+			(await getRequestForEdit(id, customer.id))?.request.photos.map((p) => p.hasThumb);
+		expect(await hasThumb()).toEqual([true, false]);
+
+		await updateRequest(id, customer.id, await formInput(customer.id, [without, added, withThumb]));
+		expect(await hasThumb()).toEqual([false, true, true]);
+		// The cover is the photo without a thumbnail now: the card falls back to the original.
+		const [card] = await listOpenRequests({ customerId: customer.id });
+		expect(card.coverUrl).toMatch(new RegExp(`${without.split('/')[1]}$`));
+
+		await updateRequest(id, customer.id, await formInput(customer.id, [added]));
+		const [thumbCard] = await listOpenRequests({ customerId: customer.id });
+		expect(thumbCard.coverUrl).toMatch(/_thumb\.webp$/);
 	});
 
 	it('refuses photos from another user’s folder, missing uploads and unknown PLZ', async () => {

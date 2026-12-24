@@ -102,7 +102,12 @@
 								>
 									<div class="size-16 shrink-0 overflow-hidden rounded-md bg-raised">
 										{#if l.coverUrl}
-											<img src={l.coverUrl} alt="" class="size-full object-cover" loading="lazy" />
+											<img
+												src={l.coverThumbUrl ?? l.coverUrl}
+												alt=""
+												class="size-full object-cover"
+												loading="lazy"
+											/>
 										{/if}
 									</div>
 									<div class="min-w-0">

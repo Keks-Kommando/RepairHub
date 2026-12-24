@@ -64,7 +64,7 @@
 					continue;
 				}
 				try {
-					shrunk.push(await shrinkPhoto(file));
+					shrunk.push((await shrinkPhoto(file, { thumb: false })).photo);
 				} catch {
 					imageProblem = `„${file.name}“ kann dein Browser nicht lesen. Bitte als JPEG oder PNG.`;
 				}

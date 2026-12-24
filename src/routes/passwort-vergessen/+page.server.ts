@@ -20,7 +20,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const email = (form.get('email')?.toString() ?? '').trim().toLowerCase();
 		if (!z.email().safeParse(email).success) {
-			return fail(400, { email, message: 'Bitte eine gültige E-Mail angeben.' });
+			return fail(400, { email, invalid: true, message: 'Bitte eine gültige E-Mail angeben.' });
 		}
 		if (!mailConfigured) {
 			return fail(503, {

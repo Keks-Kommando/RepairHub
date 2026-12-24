@@ -44,7 +44,7 @@
 			bind:busy
 		/>
 		{#if form?.message}
-			<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+			<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">{form.message}</p>
 		{/if}
 		<button
 			disabled={busy}

@@ -3,6 +3,7 @@
 	import { handoverLabels, type HandoverMode } from '#lib/handover.ts';
 	import { MAX_LISTING_PHOTOS, type ListingFormValues } from '#lib/schemas/listing.ts';
 	import type { CategoryGroup } from '#lib/server/requests.ts';
+	import { fieldAria } from '#lib/field-aria.ts';
 	import PhotoPicker, { type Photo } from './PhotoPicker.svelte';
 
 	let {
@@ -21,11 +22,16 @@
 		photos: Photo[];
 		busy?: boolean;
 	} = $props();
+
+	const uid = $props.id();
+	const errorId = (field: string) => `${uid}-${field}-error`;
+	/** aria-invalid + aria-describedby for a field, while it has an error. */
+	const aria = (field: string) => fieldAria(errors[field], errorId(field));
 </script>
 
 {#snippet error(field: string)}
 	{#if errors[field]}
-		<p class="mt-1 text-sm text-red-400">{errors[field]}</p>
+		<p id={errorId(field)} class="mt-1 text-sm text-red-400" role="alert">{errors[field]}</p>
 	{/if}
 {/snippet}
 
@@ -33,6 +39,7 @@
 	<span class="text-sm font-medium">Titel *</span>
 	<input
 		name="title"
+		{...aria('title')}
 		required
 		maxlength="80"
 		placeholder="z. B. Displaytausch für iPhone"
@@ -46,6 +53,7 @@
 	<span class="text-sm font-medium">Kategorie *</span>
 	<select
 		name="categoryId"
+		{...aria('categoryId')}
 		required
 		value={values.categoryId}
 		class="mt-1 w-full rounded-md border-edge"
@@ -70,6 +78,7 @@
 	<span class="text-sm font-medium">Beschreibung *</span>
 	<textarea
 		name="description"
+		{...aria('description')}
 		required
 		rows="6"
 		maxlength="2000"
@@ -85,6 +94,7 @@
 		<span class="text-neutral-300">ab</span>
 		<input
 			name="priceFrom"
+			{...aria('priceFrom')}
 			inputmode="decimal"
 			maxlength="12"
 			placeholder="49"
@@ -97,7 +107,7 @@
 	{@render error('priceFrom')}
 </label>
 
-<fieldset>
+<fieldset aria-describedby={errors.handoverModes ? errorId('handoverModes') : undefined}>
 	<legend class="text-sm font-medium">Übergabe *</legend>
 	{#if allowedModes.length}
 		<div class="mt-2 flex flex-wrap gap-4">

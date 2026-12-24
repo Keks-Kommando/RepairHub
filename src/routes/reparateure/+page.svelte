@@ -8,6 +8,7 @@
 	import { formatCents } from '#lib/money.ts';
 	import { handoverParamOf } from '#lib/request-filters.ts';
 	import { MIN_RATING_OPTIONS, repairerSortOptions } from '#lib/repairer-filters.ts';
+	import { repairerDisplayName } from '#lib/repairer-name.ts';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import MapPin from 'phosphor-svelte/lib/MapPin';
 	import SealCheck from 'phosphor-svelte/lib/SealCheck';
@@ -172,7 +173,7 @@
 		</button>
 	</div>
 	{#if data.locationError}
-		<p class="text-sm text-red-400">{data.locationError}</p>
+		<p class="text-sm text-red-400" role="alert">{data.locationError}</p>
 	{:else if data.origin}
 		<p class="text-xs text-neutral-400">
 			Entfernungen ab {data.origin.plz}
@@ -201,6 +202,18 @@
 	{/if}
 {/snippet}
 
+<h2 class="sr-only">Ergebnisse</h2>
+<p class="sr-only" role="status">
+	{count}
+	{f.show === 'leistungen'
+		? count === 1
+			? 'Leistung'
+			: 'Leistungen'
+		: count === 1
+			? 'Reparateur'
+			: 'Reparateure'} gefunden
+</p>
+
 {#if count === 0}
 	<EmptyState
 		icon={MagnifyingGlass}
@@ -218,19 +231,31 @@
 				>
 					<div class="aspect-[16/9] bg-raised">
 						{#if l.coverUrl}
-							<img src={l.coverUrl} alt="" class="size-full object-cover" loading="lazy" />
+							<!-- Cards are up to ~24rem wide: the 384 px thumbnail where it is enough, else the photo. -->
+							<img
+								src={l.coverThumbUrl ?? l.coverUrl}
+								srcset={l.coverThumbUrl
+									? `${l.coverThumbUrl} 384w, ${l.coverUrl} 1600w`
+									: undefined}
+								sizes="(min-width: 1024px) 22rem, (min-width: 640px) 45vw, 92vw"
+								alt=""
+								class="size-full object-cover"
+								loading="lazy"
+							/>
 						{/if}
 					</div>
 					<div class="flex flex-1 flex-col gap-1 p-4">
 						<div class="text-xs font-medium text-emerald-400">{l.categoryName}</div>
-						<div class="font-semibold">{l.title}</div>
+						<h3 class="font-semibold">{l.title}</h3>
 						<div class="font-semibold text-neutral-100">
 							{l.priceFromCents ? `ab ${formatCents(l.priceFromCents)}` : 'Preis auf Anfrage'}
 						</div>
 						<div
 							class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-sm text-neutral-300"
 						>
-							<span class="font-medium text-neutral-100">{l.repairerName}</span>
+							<span class="font-medium text-neutral-100"
+								>{repairerDisplayName({ ...l, name: l.repairerName })}</span
+							>
 							{@render kindBadge(l.kind)}
 							<Stars rating={l.ratingAverage} count={l.ratingCount} emptyText="Neu" />
 						</div>
@@ -254,7 +279,7 @@
 					<Avatar name={r.name} image={r.image} />
 					<div class="min-w-0 flex-1 space-y-1">
 						<div class="flex flex-wrap items-center gap-x-2">
-							<span class="font-semibold">{r.name}</span>
+							<h3 class="font-semibold">{r.name}</h3>
 							{@render kindBadge(r.kind)}
 						</div>
 						{#if r.companyName}<div class="text-sm text-neutral-300">{r.companyName}</div>{/if}

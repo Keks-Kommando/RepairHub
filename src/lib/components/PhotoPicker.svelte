@@ -1,5 +1,6 @@
 <script module lang="ts">
-	export type Photo = { path: string; url: string; locked?: boolean };
+	/** `thumbUrl`: the small copy for previews, where there is one. */
+	export type Photo = { path: string; url: string; thumbUrl?: string; locked?: boolean };
 </script>
 
 <script lang="ts">
@@ -37,7 +38,7 @@
 		busy = true;
 		uploading = Math.min(files.length, free);
 		try {
-			const shrunk: Blob[] = [];
+			const shrunk: { photo: Blob; thumb: Blob | null }[] = [];
 			for (const file of files.slice(0, free)) {
 				if (file.size > PHOTO_MAX_ORIGINAL_BYTES) {
 					problems.push(`„${file.name}“ ist größer als 10 MB.`);
@@ -56,7 +57,7 @@
 			const res = await fetch('/api/uploads/request-photos', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ types: shrunk.map((b) => b.type) })
+				body: JSON.stringify({ types: shrunk.map((s) => s.photo.type) })
 			});
 			if (!res.ok) {
 				problems.push(
@@ -64,16 +65,23 @@
 				);
 				return;
 			}
-			const { uploads } = (await res.json()) as { uploads: { path: string; uploadUrl: string }[] };
+			const { uploads } = (await res.json()) as {
+				uploads: { path: string; uploadUrl: string; thumbUploadUrl: string }[];
+			};
+			const put = (url: string, blob: Blob) =>
+				fetch(url, { method: 'PUT', headers: { 'Content-Type': blob.type }, body: blob })
+					.then((r) => r.ok)
+					.catch(() => false);
 
 			const results = await Promise.all(
-				uploads.map(async ({ path, uploadUrl }, i) => {
-					const put = await fetch(uploadUrl, {
-						method: 'PUT',
-						headers: { 'Content-Type': shrunk[i].type },
-						body: shrunk[i]
-					}).catch(() => null);
-					return put?.ok ? { path, url: URL.createObjectURL(shrunk[i]) } : null;
+				uploads.map(async ({ path, uploadUrl, thumbUploadUrl }, i) => {
+					const { photo, thumb } = shrunk[i];
+					// A lost thumbnail is fine: the server notices and cards load the photo instead.
+					const [ok] = await Promise.all([
+						put(uploadUrl, photo),
+						thumb ? put(thumbUploadUrl, thumb) : false
+					]);
+					return ok ? { path, url: URL.createObjectURL(photo) } : null;
 				})
 			);
 			const done = results.filter((r) => r !== null);
@@ -110,7 +118,11 @@
 		<ul class="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
 			{#each photos as photo, i (photo.path)}
 				<li class="group relative aspect-square overflow-hidden rounded-md bg-raised">
-					<img src={photo.url} alt="Foto {i + 1}" class="size-full object-cover" />
+					<img
+						src={photo.thumbUrl ?? photo.url}
+						alt="Foto {i + 1}"
+						class="size-full object-cover"
+					/>
 					{#if i === 0}
 						<span
 							class="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white"

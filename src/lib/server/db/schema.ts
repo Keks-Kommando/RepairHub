@@ -188,6 +188,8 @@ export const requestImage = pgTable(
 			.notNull()
 			.references(() => repairRequest.id, { onDelete: 'cascade' }),
 		storagePath: text('storage_path').notNull().unique(),
+		// A small `…_thumb.<ext>` copy for cards sits next to the photo (src/lib/photo-paths.ts).
+		hasThumb: boolean('has_thumb').notNull().default(false),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},
@@ -251,6 +253,8 @@ export const listingImage = pgTable(
 			.notNull()
 			.references(() => serviceListing.id, { onDelete: 'cascade' }),
 		storagePath: text('storage_path').notNull().unique(),
+		// A small `…_thumb.<ext>` copy for cards sits next to the photo (src/lib/photo-paths.ts).
+		hasThumb: boolean('has_thumb').notNull().default(false),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},

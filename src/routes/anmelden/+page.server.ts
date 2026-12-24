@@ -38,7 +38,7 @@ export const actions: Actions = {
 			}
 			if (error instanceof APIError) {
 				await hit('login', key).catch(() => {});
-				return fail(400, { email, message: 'E-Mail oder Passwort ist falsch.' });
+				return fail(400, { email, invalid: true, message: 'E-Mail oder Passwort ist falsch.' });
 			}
 			return fail(500, { email, message: 'Unerwarteter Fehler. Bitte später erneut versuchen.' });
 		}

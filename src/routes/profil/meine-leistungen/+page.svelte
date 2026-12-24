@@ -26,8 +26,8 @@
 			<h1 class="text-3xl font-semibold tracking-tight">Meine Leistungen</h1>
 			<p class="mt-1 text-neutral-300">
 				Biete feste Reparaturen an. Kundschaft findet sie unter
-				<a href="/reparateure" class="text-emerald-400 hover:underline">Reparateure</a> und kann dir direkt
-				eine Anfrage schicken.
+				<a href="/reparateure" class="text-emerald-400 underline underline-offset-2">Reparateure</a> und
+				kann dir direkt eine Anfrage schicken.
 			</p>
 		</div>
 		{#if canAdd}
@@ -49,7 +49,7 @@
 	{/if}
 
 	{#if form?.message}
-		<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+		<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">{form.message}</p>
 	{/if}
 
 	<section>
@@ -62,7 +62,7 @@
 					>
 						<div class="size-16 shrink-0 overflow-hidden rounded-md bg-raised">
 							{#if l.coverUrl}
-								<img src={l.coverUrl} alt="" class="size-full object-cover" />
+								<img src={l.coverThumbUrl ?? l.coverUrl} alt="" class="size-full object-cover" />
 							{/if}
 						</div>
 						<div class="min-w-0 flex-1">

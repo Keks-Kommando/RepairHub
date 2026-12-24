@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as schema from '#lib/server/db/schema.ts';
+import { thumbPathOf } from '#lib/photo-paths.ts';
 import { CUSTOMERS, LISTINGS, REPAIRERS, REQUESTS } from './content.ts';
 import { seedDemoData, wipeDemoData, type DemoDeps } from './seed.ts';
 
@@ -22,8 +23,16 @@ describe('demo content', () => {
 			...people.flatMap((p) => (p.avatar ? [p.avatar] : []))
 		];
 		for (const name of used) expect(existsSync(join(IMAGES, `${name}.webp`)), name).toBe(true);
-		const total = readdirSync(IMAGES).reduce((sum, f) => sum + statSync(join(IMAGES, f)).size, 0);
-		expect(total).toBeLessThan(2 * 1024 * 1024);
+		const size = (dir: string) =>
+			readdirSync(dir).reduce((sum, f) => sum + statSync(join(dir, f)).size, 0);
+		expect(size(IMAGES) + size(join(IMAGES, 'thumbs'))).toBeLessThan(2 * 1024 * 1024);
+	});
+
+	it('has a thumbnail for every photo', () => {
+		const photos = [...REQUESTS.flatMap((r) => r.photos), ...LISTINGS.flatMap((l) => l.photos)];
+		for (const name of photos) {
+			expect(existsSync(join(IMAGES, 'thumbs', `${name}.webp`)), name).toBe(true);
+		}
 	});
 
 	it('has unique keys', () => {
@@ -109,12 +118,14 @@ const hasDb = await serverReachable();
 describe.skipIf(!hasDb)('demo data in the database', () => {
 	const client = postgres(`${server}/${DB_NAME}`, { max: 2, onnotice: () => {} });
 	const db = drizzle(client, { schema });
+	// Photos by their own path; their thumbnails (`…_thumb.webp`) separately.
 	const uploaded = new Set<string>();
+	const thumbs = new Set<string>();
 	const deleted: string[] = [];
 	const deps: DemoDeps = {
 		loadImage: async (name) => new Uint8Array(Buffer.from(`fake ${name}`)),
 		uploadPhoto: async (path) => {
-			uploaded.add(path);
+			(path.endsWith('_thumb.webp') ? thumbs : uploaded).add(path);
 		},
 		deletePhotos: async (paths) => {
 			deleted.push(...paths);
@@ -193,6 +204,10 @@ describe.skipIf(!hasDb)('demo data in the database', () => {
 		expect(counts.requests).toBe(REQUESTS.length);
 		expect(counts.listings).toBe(LISTINGS.length);
 		expect(uploaded.size).toBe(counts.photos);
+		expect([...thumbs].sort()).toEqual([...uploaded].map(thumbPathOf).sort());
+		const withoutThumb = await db.execute(sql`select id from request_image where not has_thumb
+			union all select id from listing_image where not has_thumb`);
+		expect(withoutThumb).toHaveLength(0);
 
 		const demoUsers = await db
 			.select({ isTest: schema.user.isTest })

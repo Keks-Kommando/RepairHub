@@ -6,6 +6,7 @@
 // in their final state, like the no-payment mode the app uses without Stripe.
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import * as schema from '#lib/server/db/schema.ts';
+import { thumbPathOf } from '#lib/photo-paths.ts';
 import {
 	commissionCents,
 	SERVICE_FEE_FIXED_CENTS,
@@ -46,10 +47,11 @@ const {
 
 /** What the caller provides: the pictures from static/demo/ and the photo bucket. */
 export type DemoDeps = {
-	/** Bytes of static/demo/<name>.webp. */
+	/** Bytes of static/demo/<name>.webp (`thumbs/<name>` for a photo's 384 px thumbnail). */
 	loadImage: (name: string) => Promise<Uint8Array>;
 	/** Puts a WebP file into the public photo bucket. */
 	uploadPhoto: (path: string, bytes: Uint8Array) => Promise<void>;
+	/** Deletes photos by their own paths, together with their thumbnails. */
 	deletePhotos: (paths: string[]) => Promise<void>;
 	deleteChatImages: (paths: string[]) => Promise<void>;
 };
@@ -138,9 +140,10 @@ export async function seedDemoData(db: Db, deps: DemoDeps, now = new Date()): Pr
 	const people: DemoPerson[] = [...CUSTOMERS, ...REPAIRERS];
 	const avatars = new Map<string, Uint8Array>();
 	try {
-		await inBatches(photoJobs, 6, async ({ path, name }) =>
-			deps.uploadPhoto(path, await deps.loadImage(name))
-		);
+		await inBatches(photoJobs, 6, async ({ path, name }) => {
+			await deps.uploadPhoto(path, await deps.loadImage(name));
+			await deps.uploadPhoto(thumbPathOf(path), await deps.loadImage(`thumbs/${name}`));
+		});
 		for (const p of people) if (p.avatar) avatars.set(p.key, await deps.loadImage(p.avatar));
 	} catch (e) {
 		await deps.deletePhotos(photoJobs.map((j) => j.path));
@@ -261,6 +264,7 @@ async function insertDemo(tx: Tx, plan: Plan): Promise<Omit<DemoCounts, 'photos'
 		plan.listingPhotos.get(l.key)!.map((storagePath, sortOrder) => ({
 			listingId: listingIds.get(l.key)!,
 			storagePath,
+			hasThumb: true,
 			sortOrder
 		}))
 	);
@@ -314,9 +318,14 @@ async function insertDemo(tx: Tx, plan: Plan): Promise<Omit<DemoCounts, 'photos'
 		counts.requests++;
 		const photos = plan.requestPhotos.get(r.key)!;
 		if (photos.length) {
-			await tx
-				.insert(requestImage)
-				.values(photos.map((storagePath, sortOrder) => ({ requestId, storagePath, sortOrder })));
+			await tx.insert(requestImage).values(
+				photos.map((storagePath, sortOrder) => ({
+					requestId,
+					storagePath,
+					hasThumb: true,
+					sortOrder
+				}))
+			);
 		}
 
 		const quoteIds = r.quotes.map(() => crypto.randomUUID());

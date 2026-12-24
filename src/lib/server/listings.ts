@@ -12,7 +12,7 @@ import {
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { latOf, lngOf, pointOf } from '#lib/server/geo.ts';
 import { repairerRatingColumns } from '#lib/server/reviews.ts';
-import { deletePhotos, photoUrl, verifyNewPhotos } from '#lib/server/storage.ts';
+import { deletePhotos, photoUrl, thumbUrl, verifyNewPhotos } from '#lib/server/storage.ts';
 import type { HandoverMode } from '#lib/handover.ts';
 import type { ListingInput } from '#lib/schemas/listing.ts';
 import type { RepairerSort } from '#lib/repairer-filters.ts';
@@ -42,14 +42,38 @@ const coverPath = sql<string | null>`(
 	where ${listingImage.listingId} = ${serviceListing.id}
 	order by ${listingImage.sortOrder} limit 1
 )`;
+const coverHasThumb = sql<boolean>`coalesce((
+	select ${listingImage.hasThumb} from ${listingImage}
+	where ${listingImage.listingId} = ${serviceListing.id}
+	order by ${listingImage.sortOrder} limit 1
+), false)`;
+
+/** The cover photo's URLs: the original, and its thumbnail if it has one (else null). */
+function coverUrls({
+	coverPath,
+	coverHasThumb
+}: {
+	coverPath: string | null;
+	coverHasThumb: boolean;
+}) {
+	return {
+		coverUrl: coverPath ? photoUrl(coverPath) : null,
+		coverThumbUrl: coverPath && coverHasThumb ? thumbUrl(coverPath, true) : null
+	};
+}
 
 async function listPhotos(listingId: string) {
 	const rows = await db
-		.select({ path: listingImage.storagePath })
+		.select({ path: listingImage.storagePath, hasThumb: listingImage.hasThumb })
 		.from(listingImage)
 		.where(eq(listingImage.listingId, listingId))
 		.orderBy(asc(listingImage.sortOrder));
-	return rows.map(({ path }) => ({ path, url: photoUrl(path) }));
+	return rows.map(({ path, hasThumb }) => ({
+		path,
+		hasThumb,
+		url: photoUrl(path),
+		thumbUrl: thumbUrl(path, hasThumb)
+	}));
 }
 
 // ---------------------------------------------------------------------------
@@ -81,15 +105,16 @@ export async function listOwnListings(repairerId: string) {
 			hiddenAt: serviceListing.hiddenAt,
 			updatedAt: serviceListing.updatedAt,
 			categoryName: category.name,
-			coverPath
+			coverPath,
+			coverHasThumb
 		})
 		.from(serviceListing)
 		.innerJoin(category, eq(serviceListing.categoryId, category.id))
 		.where(eq(serviceListing.repairerId, repairerId))
 		.orderBy(desc(serviceListing.createdAt));
-	return rows.map(({ coverPath, ...row }) => ({
+	return rows.map(({ coverPath, coverHasThumb, ...row }) => ({
 		...row,
-		coverUrl: coverPath ? photoUrl(coverPath) : null
+		...coverUrls({ coverPath, coverHasThumb })
 	}));
 }
 
@@ -128,8 +153,14 @@ const listingFields = (input: ListingInput) => ({
 	isActive: input.isActive
 });
 
-const photoRows = (listingId: string, paths: string[]) =>
-	paths.map((storagePath, sortOrder) => ({ listingId, storagePath, sortOrder }));
+/** `thumbs`: the photos whose thumbnail is in storage. */
+const photoRows = (listingId: string, paths: string[], thumbs: Set<string>) =>
+	paths.map((storagePath, sortOrder) => ({
+		listingId,
+		storagePath,
+		hasThumb: thumbs.has(storagePath),
+		sortOrder
+	}));
 
 function rethrowPhotoReuse(error: unknown): never {
 	if (isUniqueViolation(error)) throw new DomainError('Ein Foto gehört schon woandershin.');
@@ -145,7 +176,7 @@ export async function createListing(repairerId: string, input: ListingInput) {
 	if (n >= MAX_LISTINGS_PER_REPAIRER) {
 		throw new DomainError(`Höchstens ${MAX_LISTINGS_PER_REPAIRER} Leistungen pro Reparateur.`);
 	}
-	await verifyNewPhotos(repairerId, input.photos);
+	const thumbs = await verifyNewPhotos(repairerId, input.photos);
 	try {
 		return await db.transaction(async (tx) => {
 			const [created] = await tx
@@ -153,7 +184,7 @@ export async function createListing(repairerId: string, input: ListingInput) {
 				.values({ repairerId, ...listingFields(input) })
 				.returning({ id: serviceListing.id });
 			if (input.photos.length) {
-				await tx.insert(listingImage).values(photoRows(created.id, input.photos));
+				await tx.insert(listingImage).values(photoRows(created.id, input.photos, thumbs));
 			}
 			return created;
 		});
@@ -167,7 +198,11 @@ export async function updateListing(listingId: string, repairerId: string, input
 	if (!existing) throw new DomainError('Leistung nicht gefunden.');
 	await checkAgainstProfile(repairerId, input);
 	const known = new Set(existing.photos.map((p) => p.path));
-	await verifyNewPhotos(repairerId, input.photos, known);
+	const fresh = await verifyNewPhotos(repairerId, input.photos, known);
+	const thumbs = new Set([
+		...fresh,
+		...existing.photos.filter((p) => p.hasThumb).map((p) => p.path)
+	]);
 	try {
 		await db.transaction(async (tx) => {
 			await tx
@@ -177,7 +212,7 @@ export async function updateListing(listingId: string, repairerId: string, input
 			// Simplest way to apply removals and the new order: replace all rows.
 			await tx.delete(listingImage).where(eq(listingImage.listingId, listingId));
 			if (input.photos.length) {
-				await tx.insert(listingImage).values(photoRows(listingId, input.photos));
+				await tx.insert(listingImage).values(photoRows(listingId, input.photos, thumbs));
 			}
 		});
 	} catch (e) {
@@ -268,7 +303,8 @@ export async function listPublicListingsOf(repairerId: string) {
 			priceFromCents: serviceListing.priceFromCents,
 			handoverModes: serviceListing.handoverModes,
 			categoryName: category.name,
-			coverPath
+			coverPath,
+			coverHasThumb
 		})
 		.from(serviceListing)
 		.innerJoin(category, eq(serviceListing.categoryId, category.id))
@@ -276,9 +312,9 @@ export async function listPublicListingsOf(repairerId: string) {
 		.innerJoin(repairerProfile, eq(repairerProfile.userId, user.id))
 		.where(and(eq(serviceListing.repairerId, repairerId), isPublicListing))
 		.orderBy(asc(serviceListing.title));
-	return rows.map(({ coverPath, ...row }) => ({
+	return rows.map(({ coverPath, coverHasThumb, ...row }) => ({
 		...row,
-		coverUrl: coverPath ? photoUrl(coverPath) : null
+		...coverUrls({ coverPath, coverHasThumb })
 	}));
 }
 
@@ -410,6 +446,7 @@ export async function searchListings(filters: RepairerSearch) {
 			kind: repairerProfile.kind,
 			companyName: repairerProfile.companyName,
 			coverPath,
+			coverHasThumb,
 			lat: latOf(repairerLocation),
 			lng: lngOf(repairerLocation),
 			distanceKm: distanceKm ?? sql<null>`null`,
@@ -422,9 +459,9 @@ export async function searchListings(filters: RepairerSearch) {
 		.where(and(...conditions))
 		.orderBy(...orderBy)
 		.limit(filters.limit ?? 50);
-	return rows.map(({ coverPath, ...row }) => ({
+	return rows.map(({ coverPath, coverHasThumb, ...row }) => ({
 		...row,
-		coverUrl: coverPath ? photoUrl(coverPath) : null
+		...coverUrls({ coverPath, coverHasThumb })
 	}));
 }
 

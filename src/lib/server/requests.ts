@@ -19,7 +19,7 @@ import { db } from '#lib/server/db/index.ts';
 import { category, quote, repairRequest, requestImage, user } from '#lib/server/db/schema.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { latOf, lngOf, lookupPlz, plzLocation, pointOf, UNKNOWN_PLZ } from '#lib/server/geo.ts';
-import { deletePhotos, photoUrl, verifyNewPhotos } from '#lib/server/storage.ts';
+import { deletePhotos, photoUrl, thumbUrl, verifyNewPhotos } from '#lib/server/storage.ts';
 import { canRenewRequest } from '#lib/status.ts';
 import {
 	MAX_PHOTOS,
@@ -68,13 +68,22 @@ const listColumns = {
 		select ${requestImage.storagePath} from ${requestImage}
 		where ${requestImage.requestId} = ${repairRequest.id}
 		order by ${requestImage.sortOrder} limit 1
-	)`
+	)`,
+	coverHasThumb: sql<boolean>`coalesce((
+		select ${requestImage.hasThumb} from ${requestImage}
+		where ${requestImage.requestId} = ${repairRequest.id}
+		order by ${requestImage.sortOrder} limit 1
+	), false)`
 };
 
-/** Adds the public URL of the cover photo for request cards. */
-const withCoverUrl = <T extends { coverPath: string | null }>({ coverPath, ...row }: T) => ({
+/** Adds the public URL of the cover photo for request cards: its thumbnail when it has one. */
+const withCoverUrl = <T extends { coverPath: string | null; coverHasThumb: boolean }>({
+	coverPath,
+	coverHasThumb,
+	...row
+}: T) => ({
 	...row,
-	coverUrl: coverPath ? photoUrl(coverPath) : null
+	coverUrl: coverPath ? thumbUrl(coverPath, coverHasThumb) : null
 });
 
 export type DistanceFilter = {
@@ -200,11 +209,16 @@ export async function listOpenRequests(filters: {
 
 async function listPhotos(requestId: string) {
 	const rows = await db
-		.select({ path: requestImage.storagePath })
+		.select({ path: requestImage.storagePath, hasThumb: requestImage.hasThumb })
 		.from(requestImage)
 		.where(eq(requestImage.requestId, requestId))
 		.orderBy(asc(requestImage.sortOrder));
-	return rows.map(({ path }) => ({ path, url: photoUrl(path) }));
+	return rows.map(({ path, hasThumb }) => ({
+		path,
+		hasThumb,
+		url: photoUrl(path),
+		thumbUrl: thumbUrl(path, hasThumb)
+	}));
 }
 
 /** Quotes that count as "the request has quotes": every one except withdrawn ones. */
@@ -250,9 +264,19 @@ export async function getRequest(id: string) {
 	return { ...row, photos };
 }
 
-function photoRows(requestId: string, paths: string[], offset = 0) {
-	return paths.map((storagePath, i) => ({ requestId, storagePath, sortOrder: offset + i }));
+/** `thumbs`: the photos whose thumbnail is in storage. */
+function photoRows(requestId: string, paths: string[], thumbs: Set<string>, offset = 0) {
+	return paths.map((storagePath, i) => ({
+		requestId,
+		storagePath,
+		hasThumb: thumbs.has(storagePath),
+		sortOrder: offset + i
+	}));
 }
+
+/** Thumbnails of the photos already attached plus those of the new ones. */
+const thumbsOf = (photos: { path: string; hasThumb: boolean }[], fresh: Set<string>) =>
+	new Set([...fresh, ...photos.filter((p) => p.hasThumb).map((p) => p.path)]);
 
 /** A photo path can only belong to one request (unique index). */
 function rethrowPhotoReuse(error: unknown): never {
@@ -288,7 +312,7 @@ export type DirectTarget = { listingId: string };
 export async function createRequest(customerId: string, input: RequestData, direct?: DirectTarget) {
 	await requireKnownPlz(input.plz);
 	const target = direct ? await resolveDirectTarget(customerId, input, direct) : null;
-	await verifyNewPhotos(customerId, input.photos);
+	const thumbs = await verifyNewPhotos(customerId, input.photos);
 	try {
 		return await db.transaction(async (tx) => {
 			const [created] = await tx
@@ -306,7 +330,7 @@ export async function createRequest(customerId: string, input: RequestData, dire
 						: {})
 				})
 				.returning({ id: repairRequest.id });
-			await tx.insert(requestImage).values(photoRows(created.id, input.photos));
+			await tx.insert(requestImage).values(photoRows(created.id, input.photos, thumbs));
 			if (target) {
 				const [customer] = await tx
 					.select({ name: user.name })
@@ -374,7 +398,7 @@ export async function updateRequest(requestId: string, customerId: string, input
 	}
 	await requireKnownPlz(input.plz);
 	const known = new Set(request.photos.map((p) => p.path));
-	await verifyNewPhotos(customerId, input.photos, known);
+	const thumbs = thumbsOf(request.photos, await verifyNewPhotos(customerId, input.photos, known));
 
 	try {
 		await db.transaction(async (tx) => {
@@ -384,7 +408,7 @@ export async function updateRequest(requestId: string, customerId: string, input
 				.where(and(eq(repairRequest.id, requestId), eq(repairRequest.status, 'open')));
 			// Simplest way to apply removals and the new order: replace all rows.
 			await tx.delete(requestImage).where(eq(requestImage.requestId, requestId));
-			await tx.insert(requestImage).values(photoRows(requestId, input.photos));
+			await tx.insert(requestImage).values(photoRows(requestId, input.photos, thumbs));
 		});
 	} catch (e) {
 		rethrowPhotoReuse(e);
@@ -405,7 +429,7 @@ export async function addToRequest(
 	if (known.size + added.length > MAX_PHOTOS) {
 		throw new DomainError(`Höchstens ${MAX_PHOTOS} Fotos pro Anfrage.`);
 	}
-	await verifyNewPhotos(customerId, added);
+	const thumbs = await verifyNewPhotos(customerId, added);
 
 	const date = new Date().toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
 	try {
@@ -419,7 +443,7 @@ export async function addToRequest(
 					.where(eq(repairRequest.id, requestId));
 			}
 			if (added.length) {
-				await tx.insert(requestImage).values(photoRows(requestId, added, known.size));
+				await tx.insert(requestImage).values(photoRows(requestId, added, thumbs, known.size));
 			}
 		});
 	} catch (e) {

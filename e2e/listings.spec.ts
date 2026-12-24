@@ -95,10 +95,15 @@ test('1 · a repairer creates a listing with a photo, pauses and reactivates it'
 	await expect(row).toContainText('ab 49,00 €');
 	await expect(row).toContainText('Aktiv');
 
-	const [listing] = await sql<{ id: string; path: string }[]>`
-		select l.id, li.storage_path as path from service_listing l
+	const [listing] = await sql<{ id: string; path: string; hasThumb: boolean }[]>`
+		select l.id, li.storage_path as path, li.has_thumb as "hasThumb" from service_listing l
 		join listing_image li on li.listing_id = l.id where l.title = ${listingTitle}`;
 	expect(await storedFiles()).toContain(`e2e-request-photos/${listing.path}`);
+	// The browser uploaded a small copy next to it, and the list shows that one.
+	const thumb = listing.path.replace(/\.(webp|jpg)$/, '_thumb.$1');
+	expect(await storedFiles()).toContain(`e2e-request-photos/${thumb}`);
+	expect(listing.hasThumb).toBe(true);
+	await expect(row.locator('img')).toHaveAttribute('src', new RegExp(`${thumb.split('/')[1]}$`));
 	listingUrl = `/leistungen/${listing.id}`;
 
 	// Paused listings don't show up in the search.

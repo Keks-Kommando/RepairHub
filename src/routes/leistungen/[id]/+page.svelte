@@ -4,6 +4,7 @@
 	import Stars from '#lib/components/Stars.svelte';
 	import { handoverLabels } from '#lib/handover.ts';
 	import { formatCents } from '#lib/money.ts';
+	import { repairerDisplayName } from '#lib/repairer-name.ts';
 	import MapPin from 'phosphor-svelte/lib/MapPin';
 	import PaperPlaneTilt from 'phosphor-svelte/lib/PaperPlaneTilt';
 	import SealCheck from 'phosphor-svelte/lib/SealCheck';
@@ -11,6 +12,7 @@
 
 	let { data }: PageProps = $props();
 	const l = $derived(data.listing);
+	const shownName = $derived(repairerDisplayName({ ...l, name: l.repairerName }));
 
 	let activePhoto = $state(0);
 	const photo = $derived(l.photos[activePhoto] ?? l.photos[0]);
@@ -61,11 +63,12 @@
 								type="button"
 								onclick={() => (activePhoto = i)}
 								aria-label="Foto {i + 1} anzeigen"
+								aria-pressed={i === activePhoto}
 								class="size-16 overflow-hidden rounded-md ring-2 {i === activePhoto
 									? 'ring-emerald-400'
 									: 'ring-transparent'}"
 							>
-								<img src={p.url} alt="" class="size-full object-cover" />
+								<img src={p.thumbUrl} alt="" class="size-full object-cover" />
 							</button>
 						{/each}
 					</div>
@@ -100,13 +103,13 @@
 			href="/reparateure/{l.repairerId}"
 			class="flex items-center gap-4 rounded-xl bg-surface p-5 hover:bg-raised"
 		>
-			<Avatar name={l.repairerName} image={l.repairerImage} />
+			<Avatar name={shownName} image={l.repairerImage} />
 			<div class="min-w-0">
-				<div class="font-semibold">{l.repairerName}</div>
+				<div class="font-semibold">{shownName}</div>
 				{#if l.kind === 'business'}
 					<div class="flex items-center gap-1 text-xs font-semibold text-emerald-300">
 						<SealCheck size={14} weight="fill" />
-						Gewerblich{l.companyName ? ` · ${l.companyName}` : ''}
+						Gewerblich
 					</div>
 				{/if}
 				{#if l.repairerCity}
@@ -141,7 +144,7 @@
 				Anfrage an diesen Reparateur senden
 			</a>
 			<p class="text-xs text-neutral-400">
-				Nur {l.repairerName} sieht deine Anfrage und kann dir ein Angebot schicken.
+				Nur {shownName} sieht deine Anfrage und kann dir ein Angebot schicken.
 			</p>
 		{/if}
 	</aside>

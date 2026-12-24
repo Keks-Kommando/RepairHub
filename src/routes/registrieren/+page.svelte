@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { fieldAria } from '#lib/field-aria.ts';
 	import { page } from '$app/state';
 	import GoogleButton from '#lib/components/GoogleButton.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	/** The message, if it is about this field. */
+	const errorFor = (field: string) =>
+		form && 'field' in form && form.field === field ? form.message : '';
 </script>
 
 <svelte:head><title>Registrieren – RepairHub</title></svelte:head>
@@ -18,6 +22,7 @@
 				name="name"
 				required
 				autocomplete="name"
+				{...fieldAria(errorFor('name'), 'signup-error')}
 				value={form?.name ?? ''}
 				class="mt-1 w-full rounded-md border-edge"
 			/>
@@ -29,6 +34,7 @@
 				name="email"
 				required
 				autocomplete="email"
+				{...fieldAria(errorFor('email'), 'signup-error')}
 				value={form?.email ?? ''}
 				class="mt-1 w-full rounded-md border-edge"
 			/>
@@ -41,12 +47,14 @@
 				required
 				minlength="8"
 				autocomplete="new-password"
+				aria-invalid={errorFor('password') ? 'true' : undefined}
+				aria-describedby={errorFor('password') ? 'password-hint signup-error' : 'password-hint'}
 				class="mt-1 w-full rounded-md border-edge"
 			/>
-			<span class="text-xs text-neutral-400">Mindestens 8 Zeichen</span>
+			<span id="password-hint" class="text-xs text-neutral-400">Mindestens 8 Zeichen</span>
 		</label>
 		{#if form?.message}
-			<p class="text-sm text-red-400" role="alert">{form.message}</p>
+			<p id="signup-error" class="text-sm text-red-400" role="alert">{form.message}</p>
 		{/if}
 		<button
 			class="w-full rounded-md bg-emerald-400 py-2 font-semibold text-neutral-950 hover:bg-emerald-300"

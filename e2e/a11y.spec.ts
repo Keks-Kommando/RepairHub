@@ -133,6 +133,24 @@ test.beforeAll(async ({ browser }) => {
 	}
 	ids.customerId = await userId(people.customer.email);
 	ids.repairerId = await userId(people.repairer.email);
+
+	// A service listing with a photo, through the real form (listings pages).
+	await go(repairer, '/profil/meine-leistungen/neu');
+	await repairer.waitForLoadState('networkidle');
+	await repairer.locator('input[name="title"]').fill('E2E A11y Toaster-Reparatur');
+	await repairer.locator('select[name="categoryId"]').selectOption({ index: 1 });
+	await repairer
+		.locator('textarea[name="description"]')
+		.fill('Ich repariere Toaster und Wasserkocher, meist innerhalb einer Woche.');
+	await repairer.locator('input[name="priceFrom"]').fill('29');
+	await repairer.locator('input[name="handoverModes"][value="shipping"]').check();
+	await repairer.locator('input[type="file"]').setInputFiles([photoFixture]);
+	await expect(repairer.getByRole('button', { name: 'Foto 1 entfernen' })).toBeVisible();
+	await repairer.getByRole('button', { name: 'Leistung speichern' }).click();
+	await expect(repairer).toHaveURL(/meine-leistungen$/);
+	const [listing] = await sql<{ id: string }[]>`
+		select id from service_listing where repairer_id = ${ids.repairerId}`;
+	ids.listing = listing.id;
 });
 
 test.afterAll(async () => {
@@ -150,6 +168,11 @@ const routes: [string, () => string, string, ((page: Page) => Promise<void>)?][]
 	['anon', () => '/impressum', 'impressum'],
 	['anon', () => '/datenschutz', 'datenschutz'],
 	['anon', () => `/reparateure/${ids.repairerId}`, 'reparateur-gast'],
+	['anon', () => '/reparateure', 'reparateure-leistungen'],
+	['anon', () => '/reparateure?zeige=reparateure', 'reparateure-liste'],
+	['anon', () => '/reparateure?plz=00000', 'reparateure-plz-fehler'],
+	['anon', () => '/reparateure?q=gibt-es-nicht-xyz', 'reparateure-leer'],
+	['anon', () => `/leistungen/${ids.listing}`, 'leistung-gast'],
 	[
 		'anon',
 		() => '/anmelden',
@@ -159,6 +182,11 @@ const routes: [string, () => string, string, ((page: Page) => Promise<void>)?][]
 			await page.locator('input[name="password"]').fill('falsch-falsch');
 			await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
 			await expect(page.getByRole('alert').or(page.locator('[aria-live]')).first()).toBeVisible();
+			for (const name of ['email', 'password']) {
+				const field = page.locator(`input[name="${name}"]`);
+				await expect(field).toHaveAttribute('aria-invalid', 'true');
+				await expect(field).toHaveAttribute('aria-describedby', 'login-error');
+			}
 		}
 	],
 	['customer', () => '/anfragen', 'anfragen'],
@@ -204,6 +232,30 @@ const routes: [string, () => string, string, ((page: Page) => Promise<void>)?][]
 	],
 	['repairer', () => `/anfragen/${ids.request}`, 'anfrage-als-reparateur'],
 	['repairer', () => '/profil/meine-angebote', 'meine-angebote'],
+	['repairer', () => '/profil/meine-leistungen', 'meine-leistungen'],
+	['repairer', () => '/profil/meine-leistungen/neu', 'leistung-neu'],
+	[
+		'repairer',
+		() => '/profil/meine-leistungen/neu',
+		'leistung-neu-fehler',
+		async (page) => {
+			await page.waitForLoadState('networkidle');
+			await page.locator('input[name="title"]').fill('Ab');
+			await page
+				.locator('form')
+				.filter({ has: page.locator('input[name="title"]') })
+				.evaluate((f: HTMLFormElement) => (f.noValidate = true));
+			await page.getByRole('button', { name: 'Leistung speichern' }).click();
+			await expect(page.getByRole('alert').first()).toBeVisible();
+			// The field with the error is marked and points at its message.
+			const title = page.locator('input[name="title"]');
+			await expect(title).toHaveAttribute('aria-invalid', 'true');
+			const described = await title.getAttribute('aria-describedby');
+			await expect(page.locator(`[id="${described}"]`)).toHaveAttribute('role', 'alert');
+		}
+	],
+	['repairer', () => `/profil/meine-leistungen/${ids.listing}`, 'leistung-bearbeiten'],
+	['repairer', () => `/leistungen/${ids.listing}`, 'leistung-eigene'],
 	['repairer', () => '/profil/auszahlungen', 'auszahlungen'],
 	['repairer', () => `/auftraege/${ids.order_completed}`, 'auftrag-reparateur'],
 	['repairer', () => `/nutzer/${ids.customerId}`, 'nutzer-profil'],

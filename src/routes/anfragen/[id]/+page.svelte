@@ -145,7 +145,7 @@
 								: 'border-transparent opacity-70 hover:opacity-100'}"
 						>
 							<img
-								src={p.url}
+								src={p.thumbUrl}
 								alt=""
 								loading="lazy"
 								decoding="async"
