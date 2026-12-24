@@ -106,15 +106,15 @@ export async function listOpenRequests(filters: {
 	];
 
 	if (filters.categorySlug) {
-		// A top-level category also matches requests in its subcategories.
-		const selected = await db.query.category.findFirst({
-			where: eq(category.slug, filters.categorySlug),
-			with: { children: true }
-		});
-		if (selected) {
-			const ids = [selected.id, ...selected.children.map((c) => c.id)];
-			conditions.push(inArray(repairRequest.categoryId, ids));
-		}
+		// A top-level category also matches requests in its subcategories. An unknown slug
+		// filters nothing. In SQL, so the list needs no extra round trip for the category.
+		const slug = filters.categorySlug;
+		conditions.push(sql`(
+			${repairRequest.categoryId} in (
+				select c.id from ${category} c left join ${category} p on p.id = c.parent_id
+				where c.slug = ${slug} or p.slug = ${slug})
+			or not exists (select 1 from ${category} c where c.slug = ${slug})
+		)`);
 	}
 
 	if (filters.customerId) conditions.push(eq(repairRequest.customerId, filters.customerId));
@@ -213,27 +213,31 @@ async function hasQuotes(requestId: string) {
 }
 
 export async function getRequest(id: string) {
-	const [row] = await db
-		.select({
-			...baseColumns,
-			description: repairRequest.description,
-			categoryId: repairRequest.categoryId,
-			timeframe: repairRequest.timeframe,
-			brand: repairRequest.brand,
-			model: repairRequest.model,
-			status: repairRequest.status,
-			expiresAt: repairRequest.expiresAt,
-			customerId: repairRequest.customerId,
-			customerName: user.name,
-			customerBanned: sql<boolean>`${user.bannedAt} is not null`,
-			hiddenAt: repairRequest.hiddenAt
-		})
-		.from(repairRequest)
-		.innerJoin(category, eq(repairRequest.categoryId, category.id))
-		.innerJoin(user, eq(repairRequest.customerId, user.id))
-		.where(eq(repairRequest.id, id));
+	// The photos only need the id, so both queries run at once.
+	const [[row], photos] = await Promise.all([
+		db
+			.select({
+				...baseColumns,
+				description: repairRequest.description,
+				categoryId: repairRequest.categoryId,
+				timeframe: repairRequest.timeframe,
+				brand: repairRequest.brand,
+				model: repairRequest.model,
+				status: repairRequest.status,
+				expiresAt: repairRequest.expiresAt,
+				customerId: repairRequest.customerId,
+				customerName: user.name,
+				customerBanned: sql<boolean>`${user.bannedAt} is not null`,
+				hiddenAt: repairRequest.hiddenAt
+			})
+			.from(repairRequest)
+			.innerJoin(category, eq(repairRequest.categoryId, category.id))
+			.innerJoin(user, eq(repairRequest.customerId, user.id))
+			.where(eq(repairRequest.id, id)),
+		listPhotos(id)
+	]);
 	if (!row) return null;
-	return { ...row, photos: await listPhotos(id) };
+	return { ...row, photos };
 }
 
 /**

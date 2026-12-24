@@ -108,6 +108,7 @@
 				<img
 					src={photo.url}
 					alt="Foto {activePhoto + 1} von {request.title}"
+					fetchpriority="high"
 					class="max-h-[28rem] w-full rounded-md bg-raised object-contain"
 				/>
 			</a>
@@ -122,7 +123,15 @@
 								? 'border-emerald-400'
 								: 'border-transparent opacity-70 hover:opacity-100'}"
 						>
-							<img src={p.url} alt="" class="size-full object-cover" />
+							<img
+								src={p.url}
+								alt=""
+								loading="lazy"
+								decoding="async"
+								width="64"
+								height="64"
+								class="size-full object-cover"
+							/>
 						</button>
 					{/each}
 				</div>

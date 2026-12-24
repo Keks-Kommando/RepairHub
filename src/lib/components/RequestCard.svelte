@@ -29,6 +29,9 @@
 			src={request.coverUrl}
 			alt="Foto zu „{request.title}“"
 			loading="lazy"
+			decoding="async"
+			width="96"
+			height="96"
 			class="size-24 shrink-0 rounded-lg bg-raised object-cover"
 		/>
 	{:else}
