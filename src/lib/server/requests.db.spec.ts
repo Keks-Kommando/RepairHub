@@ -34,7 +34,7 @@ import {
 vi.mock('#lib/server/storage.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/server/storage.ts')>();
 	const { DomainError } = await import('#lib/server/errors.ts');
-	const verifyPhoto = vi.fn(async (_path: string) => true);
+	const verifyPhoto = vi.fn<(path: string) => Promise<boolean>>(async () => true);
 	return {
 		...actual,
 		verifyPhoto,
