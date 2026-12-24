@@ -196,7 +196,10 @@ export async function removeReview(reviewId: string) {
 
 /** Orders where the user can still leave a review, for a hint in the order list. */
 export function needsReviewSql(userId: string): SQL<boolean> {
+	// Qualified by hand: in a query without joins Drizzle writes `${order.id}` as a bare "id",
+	// which inside the subquery would mean r.id.
+	const orderId = sql`${order}.${sql.identifier(order.id.name)}`;
 	return sql<boolean>`(${order.status} = 'completed'
 		and ${order.completedAt} > now() - make_interval(days => ${REVIEW_WINDOW_DAYS})
-		and not exists (select 1 from ${review} r where r.order_id = ${order.id} and r.author_id = ${userId}))`;
+		and not exists (select 1 from ${review} r where r.order_id = ${orderId} and r.author_id = ${userId}))`;
 }
