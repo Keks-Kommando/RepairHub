@@ -28,6 +28,22 @@ export function readPhotoSizes(values: readonly string[] = []): Map<string, Phot
 	return sizes;
 }
 
+/**
+ * Sizes the browser sent for new photos, plus the stored ones of photos already attached: those
+ * keep what they have, whatever the form says now.
+ */
+export function sizesOf(
+	attached: readonly { path: string; width: number | null; height: number | null }[],
+	sent: readonly string[] | undefined
+): Map<string, PhotoSize> {
+	const sizes = readPhotoSizes(sent);
+	for (const p of attached) {
+		sizes.delete(p.path);
+		if (p.width && p.height) sizes.set(p.path, { width: p.width, height: p.height });
+	}
+	return sizes;
+}
+
 /** `width`/`height` attributes for an <img>, or none when the size isn't known. */
 export const sizeAttrs = (size: { width: number | null; height: number | null }) =>
 	size.width && size.height ? { width: size.width, height: size.height } : {};

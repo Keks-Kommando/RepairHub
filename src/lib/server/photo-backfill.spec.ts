@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as schema from '#lib/server/db/schema.ts';
 import { thumbPathOf } from '#lib/photo-paths.ts';
-import { backfillPhotos, makeThumb, type BackfillDeps } from './photo-backfill.ts';
+import { backfillPhotos, imageSize, makeThumb, type BackfillDeps } from './photo-backfill.ts';
 
 const image = (width: number, height: number, format: 'webp' | 'jpeg') =>
 	sharp({ create: { width, height, channels: 3, background: '#3a7' } })
@@ -34,6 +34,11 @@ describe('makeThumb', () => {
 		const small = await makeThumb(await image(200, 100, 'webp'), 'u/c.webp');
 		const meta = await sharp(small.thumb).metadata();
 		expect([meta.width, meta.height]).toEqual([200, 100]);
+	});
+
+	it('reads the size alone, e.g. for chat images', async () => {
+		expect(await imageSize(await image(321, 123, 'jpeg'))).toEqual({ width: 321, height: 123 });
+		await expect(imageSize(new Uint8Array(Buffer.from('no image')))).rejects.toThrow();
 	});
 
 	it('rejects a file that is no image', async () => {
@@ -62,14 +67,16 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 	const client = postgres(`${server}/${DB_NAME}`, { max: 2, onnotice: () => {} });
 	const db = drizzle(client, { schema });
 
-	// Fake storage: the bucket's files by path; uploads and downloads counted.
+	// Fake storage: the photo bucket's and the chat bucket's files by path; uploads (photo bucket
+	// only) and downloads counted.
 	const storage = new Map<string, { bytes: Uint8Array; type: string }>();
+	const chatStorage = new Map<string, Uint8Array>();
 	let uploads: string[] = [];
 	let downloads = 0;
 	const deps: BackfillDeps = {
-		download: async (path) => {
+		download: async (path, bucket) => {
 			downloads++;
-			return storage.get(path)?.bytes ?? null;
+			return (bucket === 'chat' ? chatStorage.get(path) : storage.get(path)?.bytes) ?? null;
 		},
 		upload: async (path, bytes, type) => {
 			uploads.push(path);
@@ -86,14 +93,20 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 		complete: 'u1/00000000-0000-4000-8000-000000000005.webp', // nothing to do
 		missing: 'u1/00000000-0000-4000-8000-000000000006.webp', // not in storage
 		broken: 'u1/00000000-0000-4000-8000-000000000007.webp', // not an image
-		listing: 'u1/00000000-0000-4000-8000-000000000011.webp', // listing, no thumb
-		listingDone: 'u1/00000000-0000-4000-8000-000000000012.webp' // listing, has thumb
+		listing: 'u1/00000000-0000-4000-8000-000000000011.webp', // listing, no thumb, no size
+		listingThumb: 'u1/00000000-0000-4000-8000-000000000012.webp', // listing, thumb, no size
+		listingDone: 'u1/00000000-0000-4000-8000-000000000013.webp', // listing, nothing to do
+		chat: 'c1/u1/00000000-0000-4000-8000-000000000021.webp', // chat image, no size
+		chatJpeg: 'c1/u1/00000000-0000-4000-8000-000000000022.jpg', // chat image, no size, JPEG
+		chatSized: 'c1/u1/00000000-0000-4000-8000-000000000023.webp', // chat image, size stored
+		chatElsewhere: 'c1/u1/00000000-0000-4000-8000-000000000024.webp' // only in the photo bucket
 	};
 
 	const snapshot = async () => {
 		const rows = await db.execute<{ path: string; has_thumb: boolean; w: number; h: number }>(
 			sql`select storage_path as path, has_thumb, width as w, height as h from request_image
-				union all select storage_path, has_thumb, null, null from listing_image
+				union all select storage_path, has_thumb, width, height from listing_image
+				union all select storage_path, null, width, height from message_image
 				order by path`
 		);
 		return Object.fromEntries(rows.map((r) => [r.path, [r.has_thumb, r.w, r.h]]));
@@ -116,6 +129,7 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 	beforeEach(async () => {
 		await db.execute(sql`truncate "user" cascade`);
 		storage.clear();
+		chatStorage.clear();
 		uploads = [];
 		downloads = 0;
 
@@ -160,7 +174,25 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 			.returning({ id: schema.serviceListing.id });
 		await db.insert(schema.listingImage).values([
 			{ listingId: listing.id, storagePath: P.listing },
-			{ listingId: listing.id, storagePath: P.listingDone, hasThumb: true }
+			{ listingId: listing.id, storagePath: P.listingThumb, hasThumb: true },
+			{ listingId: listing.id, storagePath: P.listingDone, hasThumb: true, width: 10, height: 20 }
+		]);
+		await db
+			.insert(schema.user)
+			.values({ id: 'u2', name: 'Reparateur', email: 'r@example.invalid', plz: '83278' });
+		const [conv] = await db
+			.insert(schema.conversation)
+			.values({ requestId: req.id, customerId: 'u1', repairerId: 'u2' })
+			.returning({ id: schema.conversation.id });
+		const [msg] = await db
+			.insert(schema.message)
+			.values({ conversationId: conv.id, senderId: 'u1', body: 'Foto' })
+			.returning({ id: schema.message.id });
+		await db.insert(schema.messageImage).values([
+			{ messageId: msg.id, storagePath: P.chat },
+			{ messageId: msg.id, storagePath: P.chatJpeg },
+			{ messageId: msg.id, storagePath: P.chatSized, width: 30, height: 40 },
+			{ messageId: msg.id, storagePath: P.chatElsewhere }
 		]);
 
 		put(P.plain, await image(800, 600, 'webp'));
@@ -170,7 +202,13 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 		put(P.complete, await image(800, 600, 'webp'));
 		put(P.broken, new Uint8Array(Buffer.from('not an image')));
 		put(P.listing, await image(1200, 800, 'webp'));
+		put(P.listingThumb, await image(900, 600, 'webp'));
 		put(P.listingDone, await image(1200, 800, 'webp'));
+		chatStorage.set(P.chat, await image(640, 480, 'webp'));
+		chatStorage.set(P.chatJpeg, await image(480, 640, 'jpeg'));
+		chatStorage.set(P.chatSized, await image(640, 480, 'webp'));
+		// In the wrong bucket: chat images are only ever read from the chat bucket.
+		put(P.chatElsewhere, await image(640, 480, 'webp'));
 	});
 
 	afterAll(async () => {
@@ -187,7 +225,8 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 		const before = await snapshot();
 		const r = await backfillPhotos(db, deps, { apply: false });
 		expect(r.requestImages).toMatchObject({ pending: 6, needThumb: 5, needSize: 5, done: 0 });
-		expect(r.listingImages).toMatchObject({ pending: 1, needThumb: 1, needSize: 0, done: 0 });
+		expect(r.listingImages).toMatchObject({ pending: 2, needThumb: 1, needSize: 2, done: 0 });
+		expect(r.messageImages).toMatchObject({ pending: 3, needThumb: 0, needSize: 3, done: 0 });
 		expect(downloads).toBe(0);
 		expect(uploads).toEqual([]);
 		expect(await snapshot()).toEqual(before);
@@ -208,7 +247,21 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 			missing: 1,
 			failed: 1
 		});
-		expect(r.listingImages).toMatchObject({ pending: 1, done: 1, thumbsMade: 1, failed: 0 });
+		expect(r.listingImages).toMatchObject({
+			pending: 2,
+			done: 2,
+			thumbsMade: 1,
+			sizesSet: 2,
+			failed: 0
+		});
+		expect(r.messageImages).toMatchObject({
+			pending: 3,
+			done: 2,
+			thumbsMade: 0,
+			sizesSet: 2,
+			missing: 1,
+			failed: 0
+		});
 
 		expect(await snapshot()).toEqual({
 			[P.plain]: [true, 800, 600],
@@ -218,11 +271,16 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 			[P.complete]: [true, 800, 600],
 			[P.missing]: [false, null, null],
 			[P.broken]: [false, null, null],
-			[P.listing]: [true, null, null],
-			[P.listingDone]: [true, null, null]
+			[P.listing]: [true, 1200, 800],
+			[P.listingThumb]: [true, 900, 600],
+			[P.listingDone]: [true, 10, 20],
+			[P.chat]: [null, 640, 480],
+			[P.chatJpeg]: [null, 480, 640],
+			[P.chatSized]: [null, 30, 40],
+			[P.chatElsewhere]: [null, null, null]
 		});
 
-		// Thumbnails only where none was: next to the original, in its format.
+		// Thumbnails only where none was: next to the original, in its format. None for chat.
 		expect(uploads.sort()).toEqual(
 			[P.plain, P.jpeg, P.sizeOnly, P.listing].map(thumbPathOf).sort()
 		);
@@ -243,7 +301,8 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 		const again = await backfillPhotos(db, deps, { apply: true });
 		expect(again.requestImages).toMatchObject({ pending: 2, done: 0, missing: 1, failed: 1 });
 		expect(again.listingImages).toMatchObject({ pending: 0, done: 0 });
-		expect(downloads).toBe(2);
+		expect(again.messageImages).toMatchObject({ pending: 1, done: 0, missing: 1 });
+		expect(downloads).toBe(3);
 		expect(uploads).toEqual([]);
 		expect(await snapshot()).toEqual(after);
 	});
@@ -253,13 +312,15 @@ describe.skipIf(!hasDb)('photo backfill in the database', () => {
 		expect(
 			first.requestImages.done + first.requestImages.missing + first.requestImages.failed
 		).toBe(2);
-		expect(first.listingImages.done).toBe(1);
+		expect(first.listingImages.done).toBe(2);
+		expect(first.messageImages.done + first.messageImages.missing).toBe(2);
 
 		const rest = await backfillPhotos(db, deps, { apply: true });
 		expect(rest.requestImages.pending).toBe(6 - first.requestImages.done);
 		const total = first.requestImages.done + rest.requestImages.done;
 		expect(total).toBe(4);
 		expect((await snapshot())[P.plain]).toEqual([true, 800, 600]);
+		expect(first.messageImages.done + rest.messageImages.done).toBe(2);
 	});
 
 	it('a thumbnail from a run that died before its row update is simply made again', async () => {

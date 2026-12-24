@@ -95,8 +95,11 @@ test('1 · a repairer creates a listing with a photo, pauses and reactivates it'
 	await expect(row).toContainText('ab 49,00 €');
 	await expect(row).toContainText('Aktiv');
 
-	const [listing] = await sql<{ id: string; path: string; hasThumb: boolean }[]>`
-		select l.id, li.storage_path as path, li.has_thumb as "hasThumb" from service_listing l
+	const [listing] = await sql<
+		{ id: string; path: string; hasThumb: boolean; width: number; height: number }[]
+	>`
+		select l.id, li.storage_path as path, li.has_thumb as "hasThumb", li.width, li.height
+		from service_listing l
 		join listing_image li on li.listing_id = l.id where l.title = ${listingTitle}`;
 	expect(await storedFiles()).toContain(`e2e-request-photos/${listing.path}`);
 	// The browser uploaded a small copy next to it, and the list shows that one.
@@ -105,6 +108,8 @@ test('1 · a repairer creates a listing with a photo, pauses and reactivates it'
 	expect(listing.hasThumb).toBe(true);
 	await expect(row.locator('img')).toHaveAttribute('src', new RegExp(`${thumb.split('/')[1]}$`));
 	listingUrl = `/leistungen/${listing.id}`;
+	// Its size (the fixture is 320x240) is stored and reserves the main photo's space.
+	expect(listing).toMatchObject({ width: 320, height: 240 });
 
 	// Paused listings don't show up in the search.
 	await row.getByRole('button', { name: 'Pausieren' }).click();
@@ -121,6 +126,12 @@ test('1 · a repairer creates a listing with a photo, pauses and reactivates it'
 	await expect(page.getByTestId('own-listing').filter({ hasText: listingTitle })).toContainText(
 		'Aktiv'
 	);
+
+	// The stored size is on the detail page's main photo.
+	await go(page, listingUrl);
+	const main = page.getByRole('img', { name: `Beispielfoto 1 zu ${listingTitle}` });
+	await expect(main).toHaveAttribute('width', '320');
+	await expect(main).toHaveAttribute('height', '240');
 });
 
 test('2 · the listing shows in /reparateure, by keyword and radius, and on the repairer page', async () => {

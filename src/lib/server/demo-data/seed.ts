@@ -266,6 +266,7 @@ async function insertDemo(tx: Tx, plan: Plan): Promise<Omit<DemoCounts, 'photos'
 			listingId: listingIds.get(l.key)!,
 			storagePath,
 			hasThumb: true,
+			...DEMO_PHOTO_SIZE,
 			sortOrder
 		}))
 	);

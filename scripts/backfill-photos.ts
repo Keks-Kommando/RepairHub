@@ -1,6 +1,7 @@
 // One-off: thumbnails and pixel sizes for photos from before they were stored (perf follow-ups).
 // Every request_image / listing_image without a thumbnail gets one (`…_thumb.<ext>`, 384 px, next
-// to the original), every request_image without a size gets it from the original.
+// to the original), every request_image / listing_image / message_image without a size gets it
+// from the original. Chat images (message_image, private bucket) only get their size.
 //
 //   pnpm photos:backfill            dry run: counts only
 //   pnpm photos:backfill --apply    do it
@@ -8,7 +9,7 @@
 // Options: --batch=50 (rows per query), --concurrency=4, --limit=N (stop after N photos per
 // table, for a first small run). Resumable: stop it any time and start it again.
 //
-// Reads DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY and STORAGE_BUCKET from the environment
+// Reads DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, STORAGE_BUCKET and CHAT_BUCKET from the environment
 // only (not from .env), so the target is always chosen on purpose. Anything but a local database
 // also needs --yes.
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -47,6 +48,9 @@ const apply = args.has('--apply');
 const supabaseUrl = env.SUPABASE_URL ?? fail('SUPABASE_URL is not set (photos are in storage).');
 const secretKey = env.SUPABASE_SECRET_KEY ?? fail('SUPABASE_SECRET_KEY is not set.');
 const bucket = env.STORAGE_BUCKET || 'request-photos';
+// Private bucket (chat images): read with the secret key like the app does (src/lib/server/storage.ts).
+const chatBucket = env.CHAT_BUCKET || 'chat-images';
+const buckets = { photos: bucket, chat: chatBucket } as const;
 
 // The same Storage REST API as src/lib/server/storage.ts.
 const base = `${supabaseUrl}/storage/v1`;
@@ -54,8 +58,8 @@ const headers = { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 const deps: BackfillDeps = {
-	download: async (path) => {
-		const res = await fetch(`${base}/object/authenticated/${bucket}/${encodePath(path)}`, {
+	download: async (path, which) => {
+		const res = await fetch(`${base}/object/authenticated/${buckets[which]}/${encodePath(path)}`, {
 			headers
 		});
 		// Supabase answers a missing object with 400 or 404, depending on the version.
@@ -77,7 +81,8 @@ const client = postgres(databaseUrl, { prepare: false, max: 2, onnotice: () => {
 const db = drizzle(client, { schema });
 try {
 	console.log(
-		`${apply ? 'Backfill' : 'Dry run (add --apply to write)'}: ${where}, bucket ${bucket}`
+		`${apply ? 'Backfill' : 'Dry run (add --apply to write)'}: ${where}, ` +
+			`buckets ${bucket} and ${chatBucket} (chat)`
 	);
 	const r = await backfillPhotos(db, deps, {
 		apply,
@@ -89,14 +94,15 @@ try {
 	if (apply) {
 		for (const [name, c] of [
 			['request_image', r.requestImages],
-			['listing_image', r.listingImages]
+			['listing_image', r.listingImages],
+			['message_image', r.messageImages]
 		] as const) {
 			console.log(
 				`${name}: ${c.done} done (${c.thumbsMade} thumbnails, ${c.sizesSet} sizes), ` +
 					`${c.missing} missing in storage, ${c.failed} failed`
 			);
 		}
-		const failed = r.requestImages.failed + r.listingImages.failed;
+		const failed = r.requestImages.failed + r.listingImages.failed + r.messageImages.failed;
 		if (failed) process.exitCode = 1;
 	}
 } finally {

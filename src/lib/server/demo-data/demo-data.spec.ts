@@ -35,14 +35,17 @@ describe('demo content', () => {
 		}
 	});
 
-	it('stores the real size of every request photo', () => {
+	it('stores the real size of every request and listing photo', () => {
 		// Lossy WebP ("VP8 " chunk): width and height are 14-bit fields at bytes 26 and 28.
 		const sizeOf = (name: string) => {
 			const bytes = readFileSync(join(IMAGES, `${name}.webp`));
 			expect(bytes.toString('latin1', 12, 16), name).toBe('VP8 ');
 			return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
 		};
-		for (const name of REQUESTS.flatMap((r) => r.photos)) {
+		for (const name of [
+			...REQUESTS.flatMap((r) => r.photos),
+			...LISTINGS.flatMap((l) => l.photos)
+		]) {
 			expect(sizeOf(name), name).toEqual(DEMO_PHOTO_SIZE);
 		}
 	});

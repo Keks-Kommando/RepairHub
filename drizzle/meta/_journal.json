@@ -190,6 +190,13 @@
       "when": 1798098902749,
       "tag": "0026_photo_dimensions",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798101258491,
+      "tag": "0027_listing_photo_dimensions",
+      "breakpoints": true
     }
   ]
 }

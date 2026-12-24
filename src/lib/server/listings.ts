@@ -14,6 +14,7 @@ import { latOf, lngOf, pointOf } from '#lib/server/geo.ts';
 import { repairerRatingColumns } from '#lib/server/reviews.ts';
 import { deletePhotos, photoUrl, thumbUrl, verifyNewPhotos } from '#lib/server/storage.ts';
 import type { HandoverMode } from '#lib/handover.ts';
+import { sizesOf, type PhotoSize } from '#lib/photo-sizes.ts';
 import type { ListingInput } from '#lib/schemas/listing.ts';
 import type { RepairerSort } from '#lib/repairer-filters.ts';
 import { splitSearchQuery } from '#lib/search.ts';
@@ -64,13 +65,20 @@ function coverUrls({
 
 async function listPhotos(listingId: string) {
 	const rows = await db
-		.select({ path: listingImage.storagePath, hasThumb: listingImage.hasThumb })
+		.select({
+			path: listingImage.storagePath,
+			hasThumb: listingImage.hasThumb,
+			width: listingImage.width,
+			height: listingImage.height
+		})
 		.from(listingImage)
 		.where(eq(listingImage.listingId, listingId))
 		.orderBy(asc(listingImage.sortOrder));
-	return rows.map(({ path, hasThumb }) => ({
+	return rows.map(({ path, hasThumb, width, height }) => ({
 		path,
 		hasThumb,
+		width,
+		height,
 		url: photoUrl(path),
 		thumbUrl: thumbUrl(path, hasThumb)
 	}));
@@ -153,12 +161,19 @@ const listingFields = (input: ListingInput) => ({
 	isActive: input.isActive
 });
 
-/** `thumbs`: the photos whose thumbnail is in storage. */
-const photoRows = (listingId: string, paths: string[], thumbs: Set<string>) =>
+/** `thumbs`: the photos whose thumbnail is in storage; `sizes`: their pixel size, where known. */
+const photoRows = (
+	listingId: string,
+	paths: string[],
+	thumbs: Set<string>,
+	sizes: Map<string, PhotoSize>
+) =>
 	paths.map((storagePath, sortOrder) => ({
 		listingId,
 		storagePath,
 		hasThumb: thumbs.has(storagePath),
+		width: sizes.get(storagePath)?.width ?? null,
+		height: sizes.get(storagePath)?.height ?? null,
 		sortOrder
 	}));
 
@@ -184,7 +199,9 @@ export async function createListing(repairerId: string, input: ListingInput) {
 				.values({ repairerId, ...listingFields(input) })
 				.returning({ id: serviceListing.id });
 			if (input.photos.length) {
-				await tx.insert(listingImage).values(photoRows(created.id, input.photos, thumbs));
+				await tx
+					.insert(listingImage)
+					.values(photoRows(created.id, input.photos, thumbs, sizesOf([], input.photoSizes)));
 			}
 			return created;
 		});
@@ -203,6 +220,7 @@ export async function updateListing(listingId: string, repairerId: string, input
 		...fresh,
 		...existing.photos.filter((p) => p.hasThumb).map((p) => p.path)
 	]);
+	const sizes = sizesOf(existing.photos, input.photoSizes);
 	try {
 		await db.transaction(async (tx) => {
 			await tx
@@ -212,7 +230,7 @@ export async function updateListing(listingId: string, repairerId: string, input
 			// Simplest way to apply removals and the new order: replace all rows.
 			await tx.delete(listingImage).where(eq(listingImage.listingId, listingId));
 			if (input.photos.length) {
-				await tx.insert(listingImage).values(photoRows(listingId, input.photos, thumbs));
+				await tx.insert(listingImage).values(photoRows(listingId, input.photos, thumbs, sizes));
 			}
 		});
 	} catch (e) {

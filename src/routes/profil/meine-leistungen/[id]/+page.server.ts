@@ -46,8 +46,8 @@ export const actions: Actions = {
 		const user = event.locals.user;
 		if (!user) return redirect(302, loginUrl(event.url));
 		if (!z.uuid().safeParse(event.params.id).success) error(404, 'Leistung nicht gefunden');
-		const { photos, ...raw } = readListingForm(await event.request.formData());
-		const parsed = listingSchema.safeParse({ ...raw, photos });
+		const { photos, photoSizes, ...raw } = readListingForm(await event.request.formData());
+		const parsed = listingSchema.safeParse({ ...raw, photos, photoSizes });
 		if (!parsed.success) return fail(400, { values: raw, errors: fieldErrors(parsed.error) });
 		try {
 			requireVerifiedEmail(user);

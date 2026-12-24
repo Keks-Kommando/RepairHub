@@ -4,6 +4,7 @@
 	import Stars from '#lib/components/Stars.svelte';
 	import { handoverLabels } from '#lib/handover.ts';
 	import { formatCents } from '#lib/money.ts';
+	import { sizeAttrs } from '#lib/photo-sizes.ts';
 	import { repairerDisplayName } from '#lib/repairer-name.ts';
 	import MapPin from 'phosphor-svelte/lib/MapPin';
 	import PaperPlaneTilt from 'phosphor-svelte/lib/PaperPlaneTilt';
@@ -54,6 +55,7 @@
 				<img
 					src={photo.url}
 					alt="Beispielfoto {activePhoto + 1} zu {l.title}"
+					{...sizeAttrs(photo)}
 					class="max-h-[28rem] w-full rounded-md bg-raised object-contain"
 				/>
 				{#if l.photos.length > 1}

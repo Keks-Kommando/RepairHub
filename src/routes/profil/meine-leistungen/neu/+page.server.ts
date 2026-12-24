@@ -24,8 +24,8 @@ export const actions: Actions = {
 	default: async (event) => {
 		const user = event.locals.user;
 		if (!user) return redirect(302, loginUrl(event.url));
-		const { photos, ...raw } = readListingForm(await event.request.formData());
-		const parsed = listingSchema.safeParse({ ...raw, photos });
+		const { photos, photoSizes, ...raw } = readListingForm(await event.request.formData());
+		const parsed = listingSchema.safeParse({ ...raw, photos, photoSizes });
 		if (!parsed.success) return fail(400, { values: raw, errors: fieldErrors(parsed.error) });
 		try {
 			requireVerifiedEmail(user);

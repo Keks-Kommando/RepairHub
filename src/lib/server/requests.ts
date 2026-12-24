@@ -29,7 +29,7 @@ import {
 import type { HandoverMode } from '#lib/handover.ts';
 import type { RequestSort } from '#lib/request-filters.ts';
 import { splitSearchQuery } from '#lib/search.ts';
-import { readPhotoSizes, type PhotoSize } from '#lib/photo-sizes.ts';
+import { sizesOf, type PhotoSize } from '#lib/photo-sizes.ts';
 import { getListingForDirectRequest } from '#lib/server/listings.ts';
 import { notifySafely } from '#lib/server/notifications.ts';
 import type { z } from 'zod';
@@ -348,19 +348,6 @@ type AttachedPhoto = {
 /** Thumbnails of the photos already attached plus those of the new ones. */
 const thumbsOf = (photos: AttachedPhoto[], fresh: Set<string>) =>
 	new Set([...fresh, ...photos.filter((p) => p.hasThumb).map((p) => p.path)]);
-
-/**
- * Sizes the browser sent for new photos, plus the stored ones of photos already attached: those
- * keep what they have, whatever the form says now.
- */
-function sizesOf(photos: AttachedPhoto[], sent: string[] | undefined) {
-	const sizes = readPhotoSizes(sent);
-	for (const p of photos) {
-		sizes.delete(p.path);
-		if (p.width && p.height) sizes.set(p.path, { width: p.width, height: p.height });
-	}
-	return sizes;
-}
 
 /** A photo path can only belong to one request (unique index). */
 function rethrowPhotoReuse(error: unknown): never {

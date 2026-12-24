@@ -21,13 +21,15 @@ export const listingSchema = z.object({
 	photos: z
 		.array(z.string().max(200))
 		.max(MAX_LISTING_PHOTOS, `Höchstens ${MAX_LISTING_PHOTOS} Fotos`)
-		.refine((paths) => new Set(paths).size === paths.length, 'Ein Foto ist doppelt')
+		.refine((paths) => new Set(paths).size === paths.length, 'Ein Foto ist doppelt'),
+	// `<path>=<w>x<h>` per photo, a layout hint read leniently on the server (src/lib/photo-sizes.ts).
+	photoSizes: z.array(z.string().max(220)).max(MAX_LISTING_PHOTOS).optional()
 });
 
 export type ListingInput = z.output<typeof listingSchema>;
 
 /** Raw form values, as typed by the repairer or loaded from an existing listing. */
-export type ListingFormValues = Omit<ReturnType<typeof readListingForm>, 'photos'>;
+export type ListingFormValues = Omit<ReturnType<typeof readListingForm>, 'photos' | 'photoSizes'>;
 
 export function readListingForm(formData: FormData) {
 	const text = (key: string) => formData.get(key)?.toString() ?? '';
@@ -38,6 +40,7 @@ export function readListingForm(formData: FormData) {
 		priceFrom: text('priceFrom'),
 		handoverModes: formData.getAll('handoverModes').map(String),
 		isActive: formData.get('isActive') === 'on',
-		photos: formData.getAll('photos').map(String)
+		photos: formData.getAll('photos').map(String),
+		photoSizes: formData.getAll('photoSizes').map(String)
 	};
 }

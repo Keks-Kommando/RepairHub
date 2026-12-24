@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { photoSizeValue, readPhotoSizes, sizeAttrs } from './photo-sizes.ts';
+import { photoSizeValue, readPhotoSizes, sizeAttrs, sizesOf } from './photo-sizes.ts';
 
 describe('photo sizes (layout hint for <img>)', () => {
 	const path = 'user_1/3f0c1a52-1111-4a4a-8888-123456789abc.webp';
@@ -31,5 +31,21 @@ describe('photo sizes (layout hint for <img>)', () => {
 		expect(sizeAttrs({ width: 800, height: 600 })).toEqual({ width: 800, height: 600 });
 		expect(sizeAttrs({ width: null, height: null })).toEqual({});
 		expect(sizeAttrs({ width: 800, height: null })).toEqual({});
+	});
+
+	it('keeps the stored size of attached photos, whatever the form says', () => {
+		const old = 'user_1/3f0c1a52-2222-4a4a-8888-123456789abc.webp';
+		const bare = 'user_1/3f0c1a52-3333-4a4a-8888-123456789abc.webp';
+		const sizes = sizesOf(
+			[
+				{ path: old, width: 10, height: 20 },
+				{ path: bare, width: null, height: null }
+			],
+			[`${path}=800x600`, `${old}=1x1`, `${bare}=5x5`]
+		);
+		expect(Object.fromEntries(sizes)).toEqual({
+			[path]: { width: 800, height: 600 },
+			[old]: { width: 10, height: 20 }
+		});
 	});
 });
