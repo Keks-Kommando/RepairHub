@@ -17,6 +17,8 @@ import {
 	repairerProfile,
 	report,
 	requestImage,
+	listingImage,
+	serviceListing,
 	review,
 	user,
 	userAddress
@@ -31,6 +33,7 @@ import {
 	storageEnabled
 } from '#lib/server/storage.ts';
 import { anonymiseInTx, closePayoutAccount } from '#lib/server/superadmin.ts';
+import { exportSavedAndHidden } from '#lib/server/saved-requests.ts';
 
 /** Signed links in the export work this long (the chat images are private). */
 export const EXPORT_LINK_HOURS = 24;
@@ -64,6 +67,23 @@ export async function exportUserData(userId: string) {
 					inArray(
 						requestImage.requestId,
 						requests.map((r) => r.id)
+					)
+				)
+		: [];
+
+	const listings = await db
+		.select()
+		.from(serviceListing)
+		.where(eq(serviceListing.repairerId, userId))
+		.orderBy(asc(serviceListing.createdAt));
+	const listingPhotos = listings.length
+		? await db
+				.select()
+				.from(listingImage)
+				.where(
+					inArray(
+						listingImage.listingId,
+						listings.map((l) => l.id)
 					)
 				)
 		: [];
@@ -178,6 +198,8 @@ export async function exportUserData(userId: string) {
 		.from(report)
 		.where(eq(report.reporterId, userId))
 		.orderBy(asc(report.createdAt));
+	// Merkliste and hidden requests of the swipe view (#62, #63).
+	const { merkliste, ausgeblendet } = await exportSavedAndHidden(userId);
 
 	const roleIn = (o: typeof order.$inferSelect) =>
 		o.customerId === userId ? 'Auftraggeber' : 'Reparateur';
@@ -242,6 +264,17 @@ export async function exportUserData(userId: string) {
 				.filter((p) => p.requestId === r.id)
 				.map((p) => (storageEnabled ? photoUrl(p.storagePath) : p.storagePath))
 		})),
+		leistungen: listings.map((l) => ({
+			titel: l.title,
+			beschreibung: l.description,
+			preisAbCent: l.priceFromCents,
+			uebergabe: l.handoverModes,
+			aktiv: l.isActive,
+			erstelltAm: l.createdAt,
+			fotos: listingPhotos
+				.filter((p) => p.listingId === l.id)
+				.map((p) => (storageEnabled ? photoUrl(p.storagePath) : p.storagePath))
+		})),
 		angebote: quotes.map(({ quote: q, requestTitle }) => ({
 			anfrage: requestTitle,
 			preisCent: q.priceCents,
@@ -261,6 +294,9 @@ export async function exportUserData(userId: string) {
 				preisCent: o.priceCents,
 				provisionCent: o.commissionCents,
 				auszahlungCent: o.payoutCents,
+				// Paid by the customer on top of the price (Käuferschutz); 0 for orders from before it.
+				servicegebuehrCent: o.serviceFeeCents,
+				gezahltGesamtCent: o.priceCents + o.serviceFeeCents,
 				uebergabe: o.handoverMode,
 				status: o.status,
 				sendungHin: o.outboundTracking,
@@ -339,7 +375,9 @@ export async function exportUserData(userId: string) {
 			status: r.status,
 			ergebnis: r.resolutionAction,
 			am: r.createdAt
-		}))
+		})),
+		merkliste,
+		ausgeblendeteAnfragen: ausgeblendet
 	};
 }
 

@@ -2,7 +2,7 @@
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { formatCents } from '#lib/money.ts';
+	import { formatCents, SERVICE_FEE_LABEL, serviceFeeCents } from '#lib/money.ts';
 	import { handoverLabels } from '#lib/handover.ts';
 	import {
 		canRenewRequest,
@@ -14,6 +14,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Stars from '#lib/components/Stars.svelte';
 	import { formatDistance } from '#lib/geo.ts';
+	import { sizeAttrs } from '#lib/photo-sizes.ts';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import type { PageProps } from './$types';
 
@@ -57,7 +58,7 @@
 
 {#snippet error(field: string)}
 	{#if errors[field]}
-		<p class="mt-1 text-sm text-red-400">{errors[field]}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{errors[field]}</p>
 	{/if}
 {/snippet}
 
@@ -101,6 +102,27 @@
 			· <ReportButton targetType="request" targetId={request.id} />
 		{/if}
 	</div>
+	{#if request.visibility === 'direct'}
+		<p class="mt-3 rounded-md bg-sky-400/10 p-3 text-sm text-sky-200" data-testid="direct-notice">
+			{#if data.isOwner}
+				Direktanfrage an
+				{#if request.targetRepairerId}
+					<a href="/reparateure/{request.targetRepairerId}" class="font-medium hover:underline"
+						>{request.targetRepairerName}</a
+					>{:else}einen Reparateur, dessen Konto es nicht mehr gibt{/if}. Nur dieser Reparateur
+				sieht sie und kann ein Angebot schicken.
+			{:else if page.data.user?.id !== request.targetRepairerId}
+				Direktanfrage an {request.targetRepairerName ?? 'einen gelöschten Reparateur'}. Außer der
+				Kundschaft sehen sie nur dieser Reparateur und Admins.
+			{:else}
+				Direktanfrage an dich{#if request.serviceListingId}
+					über deine <a
+						href="/leistungen/{request.serviceListingId}"
+						class="font-medium hover:underline">Leistung</a
+					>{/if}. Andere Reparateure sehen sie nicht.
+			{/if}
+		</p>
+	{/if}
 
 	{#if photo}
 		<div class="mt-6">
@@ -108,6 +130,8 @@
 				<img
 					src={photo.url}
 					alt="Foto {activePhoto + 1} von {request.title}"
+					fetchpriority="high"
+					{...sizeAttrs(photo)}
 					class="max-h-[28rem] w-full rounded-md bg-raised object-contain"
 				/>
 			</a>
@@ -122,7 +146,15 @@
 								? 'border-emerald-400'
 								: 'border-transparent opacity-70 hover:opacity-100'}"
 						>
-							<img src={p.url} alt="" class="size-full object-cover" />
+							<img
+								src={p.thumbUrl}
+								alt=""
+								loading="lazy"
+								decoding="async"
+								width="64"
+								height="64"
+								class="size-full object-cover"
+							/>
 						</button>
 					{/each}
 				</div>
@@ -212,7 +244,7 @@
 {/if}
 
 {#if form?.message}
-	<p class="mt-4 rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+	<p class="mt-4 rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">{form.message}</p>
 {/if}
 
 {#if data.isOwner}
@@ -279,6 +311,13 @@
 								Dieser Reparateur wurde gesperrt. Das Angebot kann nicht angenommen werden.
 							</p>
 						{:else if display.status === 'pending' && isOpen}
+							<p class="mt-3 text-sm text-neutral-300" data-testid="quote-total">
+								zzgl. {formatCents(serviceFeeCents(q.priceCents))}
+								{SERVICE_FEE_LABEL} · du zahlst
+								<span class="font-semibold text-neutral-100"
+									>{formatCents(q.priceCents + serviceFeeCents(q.priceCents))}</span
+								>
+							</p>
 							<div class="mt-3 flex items-center justify-between gap-2 border-t border-edge pt-3">
 								<span class="text-xs text-neutral-400">
 									gültig bis {q.validUntil.toLocaleDateString('de-DE')}

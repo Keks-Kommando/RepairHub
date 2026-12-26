@@ -1,5 +1,5 @@
 // Flows 1–5 (#58): the marketplace from sign-up to reviews, as two people would click through it.
-// Serial: each step builds on the one before. Flows 1–3 also run on the mobile project.
+// Serial: each step builds on the one before. All five flows also run on the mobile project.
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { email, go, photoFixture, signUp, sql, storedFiles } from './helpers.ts';
 
@@ -12,8 +12,6 @@ let requestUrl: string;
 let orderUrl: string;
 let customerPage: Page;
 let repairerPage: Page;
-
-const isMobile = () => test.info().project.name === 'mobile';
 
 async function newPage(browser: Browser) {
 	const project = test.info().project.use;
@@ -80,10 +78,15 @@ test('1 · sign up, profile + address, create a request with a photo', async () 
 	requestUrl = new URL(page.url()).pathname;
 
 	// The photo went to the fake storage, under the customer's own folder.
-	const [row] = await sql<{ path: string }[]>`
-		select ri.storage_path as path from request_image ri
+	const [row] = await sql<{ path: string; width: number | null; height: number | null }[]>`
+		select ri.storage_path as path, ri.width, ri.height from request_image ri
 		join repair_request r on r.id = ri.request_id where r.title = ${title}`;
 	expect(await storedFiles()).toContain(`e2e-request-photos/${row.path}`);
+	// Its size (the fixture is 320x240) is stored and reserves the main photo's space.
+	expect(row).toMatchObject({ width: 320, height: 240 });
+	const main = page.getByRole('img', { name: `Foto 1 von ${title}` });
+	await expect(main).toHaveAttribute('width', '320');
+	await expect(main).toHaveAttribute('height', '240');
 });
 
 test('2 · a second user turns on the repairer profile, finds the request and quotes', async () => {
@@ -134,6 +137,10 @@ test('3 · the customer compares, accepts, the order is paid and addresses are v
 	const page = customerPage;
 	await go(page, requestUrl);
 	await expect(page.getByText('75,00 €').first()).toBeVisible();
+	// Service fee on top (1,5 % rounded half up + 0,25 €): 1,125 € → 1,13 € + 0,25 € = 1,38 €.
+	await expect(page.getByTestId('quote-total').first()).toContainText(
+		/zzgl\. 1,38\s€\s+Servicegebühr \(Käuferschutz\) · du zahlst 76,38\s€/
+	);
 	await page.getByRole('button', { name: 'Angebot annehmen' }).first().click();
 	const confirm = page.getByRole('button', { name: /Annehmen|Verbindlich|Ja/ });
 	if (await confirm.count()) await confirm.first().click();
@@ -142,6 +149,8 @@ test('3 · the customer compares, accepts, the order is paid and addresses are v
 	await expect(page).toHaveURL(/\/auftraege\/[0-9a-f-]{36}/);
 	orderUrl = new URL(page.url()).pathname;
 	await expect(page.getByText(/Bezahlt/).first()).toBeVisible();
+	await expect(page.getByText('Servicegebühr (Käuferschutz)')).toBeVisible();
+	await expect(page.getByTestId('order-total')).toContainText(/Du zahlst\s*76,38\s€/);
 
 	// Shipping: the customer sees where to send the device, the repairer where to send it back.
 	await expect(page.getByText('Hierhin schickst du das Gerät')).toBeVisible();
@@ -150,10 +159,12 @@ test('3 · the customer compares, accepts, the order is paid and addresses are v
 	await go(repairerPage, orderUrl);
 	await expect(repairerPage.getByText('Hierhin schickst du das Gerät zurück')).toBeVisible();
 	await expect(repairerPage.locator('address')).toContainText(/Teststraße\s+12a/);
+	// The fee isn't the repairer's money: they see price, commission and payout only.
+	await expect(repairerPage.getByText('Auszahlung an dich')).toBeVisible();
+	await expect(repairerPage.getByText(/Servicegebühr/)).toHaveCount(0);
 });
 
 test('4 · chat both ways and the notification bell', async () => {
-	test.skip(isMobile(), 'Flows 4–5 run on desktop only.');
 	const bell = (page: Page) => page.getByRole('link', { name: /Benachrichtigungen/ });
 
 	await go(repairerPage, orderUrl);
@@ -167,6 +178,7 @@ test('4 · chat both ways and the notification bell', async () => {
 	await expect(repairerPage.getByText('Schick mir die Maschine gerne zu.')).toBeVisible();
 
 	await go(customerPage, '/');
+	await expect(bell(customerPage)).toBeVisible();
 	await expect(bell(customerPage)).toHaveAccessibleName(/Benachrichtigungen, [1-9]\d* ungelesen/);
 	await go(customerPage, chatUrl);
 	await expect(customerPage.getByText('Schick mir die Maschine gerne zu.')).toBeVisible();
@@ -181,7 +193,6 @@ test('4 · chat both ways and the notification bell', async () => {
 });
 
 test('5 · start → repaired → confirmed, then both review', async () => {
-	test.skip(isMobile(), 'Flows 4–5 run on desktop only.');
 	await go(repairerPage, orderUrl);
 	await repairerPage.getByRole('button', { name: 'Gerät erhalten – Reparatur beginnen' }).click();
 	await expect(repairerPage.getByText(/In Arbeit|In Reparatur/).first()).toBeVisible();

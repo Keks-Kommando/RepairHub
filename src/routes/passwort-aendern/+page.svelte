@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { fieldAria } from '#lib/field-aria.ts';
 	import Key from 'phosphor-svelte/lib/Key';
 	import type { PageProps } from './$types';
 
@@ -25,6 +26,7 @@
 			<input
 				type="password"
 				name="newPassword"
+				{...fieldAria(form?.errors?.newPassword, 'new-password-error')}
 				autocomplete="new-password"
 				required
 				minlength="8"
@@ -32,7 +34,9 @@
 				class="mt-1 w-full rounded-md border-edge"
 			/>
 			{#if form?.errors?.newPassword}
-				<span class="mt-1 block text-sm text-red-400">{form.errors.newPassword}</span>
+				<span id="new-password-error" class="mt-1 block text-sm text-red-400" role="alert"
+					>{form.errors.newPassword}</span
+				>
 			{/if}
 		</label>
 		<label class="block">
@@ -40,12 +44,15 @@
 			<input
 				type="password"
 				name="confirmPassword"
+				{...fieldAria(form?.errors?.confirmPassword, 'confirm-password-error')}
 				autocomplete="new-password"
 				required
 				class="mt-1 w-full rounded-md border-edge"
 			/>
 			{#if form?.errors?.confirmPassword}
-				<span class="mt-1 block text-sm text-red-400">{form.errors.confirmPassword}</span>
+				<span id="confirm-password-error" class="mt-1 block text-sm text-red-400" role="alert"
+					>{form.errors.confirmPassword}</span
+				>
 			{/if}
 		</label>
 		<button

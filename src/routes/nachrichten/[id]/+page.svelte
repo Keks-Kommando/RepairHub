@@ -6,6 +6,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { MAX_CHAT_IMAGES } from '#lib/chat-images.ts';
 	import { PHOTO_MAX_ORIGINAL_BYTES, shrinkPhoto } from '#lib/images.ts';
+	import { photoSizeValue, sizeAttrs, type PhotoSize } from '#lib/photo-sizes.ts';
 	import CaretLeft from 'phosphor-svelte/lib/CaretLeft';
 	import CaretRight from 'phosphor-svelte/lib/CaretRight';
 	import ImageSquare from 'phosphor-svelte/lib/ImageSquare';
@@ -36,7 +37,7 @@
 
 	// Images for the next message (#40): shrunk in the browser, uploaded to the private chat
 	// bucket right away, sent as paths with the message.
-	let attachments = $state<{ path: string; preview: string }[]>([]);
+	let attachments = $state<{ path: string; preview: string; size: PhotoSize }[]>([]);
 	let uploading = $state(0);
 	let imageProblem = $state('');
 	let fileInput = $state<HTMLInputElement>();
@@ -57,14 +58,14 @@
 
 		uploading = chosen.length;
 		try {
-			const shrunk: Blob[] = [];
+			const shrunk: { photo: Blob; size: PhotoSize }[] = [];
 			for (const file of chosen) {
 				if (file.size > PHOTO_MAX_ORIGINAL_BYTES) {
 					imageProblem = `„${file.name}“ ist größer als 10 MB.`;
 					continue;
 				}
 				try {
-					shrunk.push(await shrinkPhoto(file));
+					shrunk.push(await shrinkPhoto(file, { thumb: false }));
 				} catch {
 					imageProblem = `„${file.name}“ kann dein Browser nicht lesen. Bitte als JPEG oder PNG.`;
 				}
@@ -73,7 +74,10 @@
 			const res = await fetch('/api/uploads/chat-images', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ conversationId: conversation.id, types: shrunk.map((b) => b.type) })
+				body: JSON.stringify({
+					conversationId: conversation.id,
+					types: shrunk.map((s) => s.photo.type)
+				})
 			});
 			if (!res.ok) {
 				imageProblem =
@@ -83,12 +87,13 @@
 			const { uploads } = (await res.json()) as { uploads: { path: string; uploadUrl: string }[] };
 			const done = await Promise.all(
 				uploads.map(async ({ path, uploadUrl }, i) => {
+					const { photo, size } = shrunk[i];
 					const put = await fetch(uploadUrl, {
 						method: 'PUT',
-						headers: { 'Content-Type': shrunk[i].type },
-						body: shrunk[i]
+						headers: { 'Content-Type': photo.type },
+						body: photo
 					}).catch(() => null);
-					return put?.ok ? { path, preview: URL.createObjectURL(shrunk[i]) } : null;
+					return put?.ok ? { path, preview: URL.createObjectURL(photo), size } : null;
 				})
 			);
 			const ok = done.filter((d) => d !== null);
@@ -99,9 +104,12 @@
 		}
 	}
 
-	function detach(index: number) {
+	async function detach(index: number) {
 		URL.revokeObjectURL(attachments[index].preview);
 		attachments = attachments.filter((_, i) => i !== index);
+		// The focused remove button is gone; keyboard users continue at "Bilder anhängen".
+		await tick();
+		fileInput?.focus();
 	}
 
 	// Lightbox: the images of one message, one shown big.
@@ -196,9 +204,11 @@
 	<header class="flex items-center gap-3 border-b border-edge p-4">
 		<Avatar name={conversation.otherPartyName} image={conversation.otherPartyImage} />
 		<div class="min-w-0">
-			<a href="/nutzer/{conversation.otherPartyId}" class="font-semibold hover:underline">
-				{conversation.otherPartyName}
-			</a>
+			<h1 class="font-semibold">
+				<a href="/nutzer/{conversation.otherPartyId}" class="hover:underline">
+					{conversation.otherPartyName}
+				</a>
+			</h1>
 			<div class="text-sm text-neutral-400">
 				<a href="/anfragen/{conversation.requestId}" class="hover:underline">
 					{conversation.requestTitle}
@@ -216,7 +226,15 @@
 		</div>
 	</header>
 
-	<div bind:this={list} class="flex-1 space-y-2 overflow-y-auto p-4">
+	<!-- A log: new messages from polling are read out; focusable so the keyboard can scroll it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div
+		bind:this={list}
+		role="log"
+		aria-label="Verlauf"
+		tabindex="0"
+		class="flex-1 space-y-2 overflow-y-auto p-4"
+	>
 		{#each messages as m, i (m.id)}
 			{@const mine = m.senderId === data.userId}
 			{#if i === 0 || !sameDay(messages[i - 1].createdAt, m.createdAt)}
@@ -234,20 +252,27 @@
 						? 'bg-emerald-400 text-neutral-950'
 						: 'bg-raised text-neutral-100'}"
 				>
-					{#if m.imageIds.length}
-						<div class="mb-1 grid gap-1 {m.imageIds.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}">
-							{#each m.imageIds as imageId, index (imageId)}
+					{#if m.images.length}
+						<div class="mb-1 grid gap-1 {m.images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}">
+							{#each m.images as image, index (image.id)}
 								<button
 									type="button"
-									onclick={() => openLightbox(m.imageIds, index)}
+									onclick={() =>
+										openLightbox(
+											m.images.map((i) => i.id),
+											index
+										)}
 									class="block overflow-hidden rounded-md bg-black/20"
-									aria-label="Bild {index + 1} von {m.imageIds.length} groß anzeigen"
+									aria-label="Bild {index + 1} von {m.images.length} groß anzeigen"
 								>
+									<!-- The stored size reserves the space before the image loads. -->
 									<img
-										src="/api/chat-images/{imageId}"
+										src="/api/chat-images/{image.id}"
 										alt="Bild {index + 1}"
 										loading="lazy"
-										class="size-full max-h-64 object-cover {m.imageIds.length === 1
+										decoding="async"
+										{...sizeAttrs(image)}
+										class="size-full max-h-64 object-cover {m.images.length === 1
 											? 'max-w-64'
 											: 'aspect-square w-32'}"
 									/>
@@ -296,13 +321,14 @@
 			<p class="mb-2 rounded-md bg-amber-400/10 p-2 text-xs text-amber-300">{contactInfoWarning}</p>
 		{/if}
 		{#if form?.message}
-			<p class="mb-2 text-sm text-red-400">{form.message}</p>
+			<p class="mb-2 text-sm text-red-400" role="alert">{form.message}</p>
 		{/if}
 		{#if imageProblem}
-			<p class="mb-2 text-sm text-red-400">{imageProblem}</p>
+			<p class="mb-2 text-sm text-red-400" role="alert">{imageProblem}</p>
 		{/if}
 		{#each attachments as a (a.path)}
 			<input type="hidden" name="images" value={a.path} />
+			<input type="hidden" name="imageSizes" value={photoSizeValue(a.path, a.size)} />
 		{/each}
 		{#if attachments.length || uploading}
 			<ul class="mb-2 flex flex-wrap gap-2">
@@ -353,6 +379,7 @@
 				rows="2"
 				maxlength={data.maxLength}
 				placeholder="Nachricht schreiben …"
+				aria-label="Nachricht"
 				aria-describedby="composer-hint"
 				bind:value={body}
 				onkeydown={onKeydown}
@@ -374,7 +401,10 @@
 	<!-- Lightbox (#40): click outside or Esc closes, arrows step through the message's images. -->
 	<dialog
 		bind:this={dialog}
-		onclose={() => (lightbox = null)}
+		onclose={() => {
+			// The close event comes a moment later; reopened by then (fast Esc + Enter), keep it.
+			if (!dialog?.open) lightbox = null;
+		}}
 		onkeydown={onLightboxKey}
 		onclick={(e) => e.target === dialog && dialog?.close()}
 		class="m-auto max-h-[92dvh] max-w-[92vw] bg-transparent p-0 backdrop:bg-black/85"

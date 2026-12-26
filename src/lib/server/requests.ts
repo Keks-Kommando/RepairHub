@@ -16,10 +16,18 @@ import {
 	type SQL
 } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { category, quote, repairRequest, requestImage, user } from '#lib/server/db/schema.ts';
+import {
+	category,
+	hiddenRequest,
+	quote,
+	repairRequest,
+	requestImage,
+	savedRequest,
+	user
+} from '#lib/server/db/schema.ts';
 import { DomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { latOf, lngOf, lookupPlz, plzLocation, pointOf, UNKNOWN_PLZ } from '#lib/server/geo.ts';
-import { deletePhotos, isOwnPhotoPath, photoUrl, verifyPhoto } from '#lib/server/storage.ts';
+import { deletePhotos, photoUrl, thumbUrl, verifyNewPhotos } from '#lib/server/storage.ts';
 import { canRenewRequest } from '#lib/status.ts';
 import {
 	MAX_PHOTOS,
@@ -29,6 +37,9 @@ import {
 import type { HandoverMode } from '#lib/handover.ts';
 import type { RequestSort } from '#lib/request-filters.ts';
 import { splitSearchQuery } from '#lib/search.ts';
+import { sizesOf, type PhotoSize } from '#lib/photo-sizes.ts';
+import { getListingForDirectRequest } from '#lib/server/listings.ts';
+import { notifySafely } from '#lib/server/notifications.ts';
 import type { z } from 'zod';
 
 type RequestData = z.output<typeof repairRequestSchema>;
@@ -66,13 +77,28 @@ const listColumns = {
 		select ${requestImage.storagePath} from ${requestImage}
 		where ${requestImage.requestId} = ${repairRequest.id}
 		order by ${requestImage.sortOrder} limit 1
-	)`
+	)`,
+	coverHasThumb: sql<boolean>`coalesce((
+		select ${requestImage.hasThumb} from ${requestImage}
+		where ${requestImage.requestId} = ${repairRequest.id}
+		order by ${requestImage.sortOrder} limit 1
+	), false)`
 };
 
-/** Adds the public URL of the cover photo for request cards. */
-const withCoverUrl = <T extends { coverPath: string | null }>({ coverPath, ...row }: T) => ({
+const noCoverColumns = {
+	...baseColumns,
+	coverPath: sql<string | null>`null`,
+	coverHasThumb: sql<boolean>`false`
+};
+
+/** Adds the public URL of the cover photo for request cards: its thumbnail when it has one. */
+const withCoverUrl = <T extends { coverPath: string | null; coverHasThumb: boolean }>({
+	coverPath,
+	coverHasThumb,
+	...row
+}: T) => ({
 	...row,
-	coverUrl: coverPath ? photoUrl(coverPath) : null
+	coverUrl: coverPath ? thumbUrl(coverPath, coverHasThumb) : null
 });
 
 export type DistanceFilter = {
@@ -97,27 +123,41 @@ export async function listOpenRequests(filters: {
 	/** "naechste" needs `distance`, otherwise it falls back to newest. */
 	sort?: RequestSort;
 	limit?: number;
+	/** false: no cover photo (`coverUrl` is null), for the map. */
+	withCover?: boolean;
+	/**
+	 * The swipe stack of this repairer (#62): leaves out their own requests, ones they hid or
+	 * saved to the Merkliste, and ones they already have an open or accepted quote on. (Requests an
+	 * admin hid after a report are left out of every list.)
+	 */
+	forRepairerId?: string;
 }) {
 	const conditions: SQL[] = [
 		eq(repairRequest.status, 'open'),
 		gt(repairRequest.expiresAt, new Date()),
 		// Requests of banned users are hidden (Technical.md 9), and come back on unban.
-		isNull(user.bannedAt)
+		isNull(user.bannedAt),
+		// Direct requests (#35) never show up in browse, search or the map; see request-visibility.ts.
+		eq(repairRequest.visibility, 'public'),
+		// Hidden by an admin after a report (#52): its detail page 404s, so no list shows it either.
+		isNull(repairRequest.hiddenAt)
 	];
 
 	if (filters.categorySlug) {
-		// A top-level category also matches requests in its subcategories.
-		const selected = await db.query.category.findFirst({
-			where: eq(category.slug, filters.categorySlug),
-			with: { children: true }
-		});
-		if (selected) {
-			const ids = [selected.id, ...selected.children.map((c) => c.id)];
-			conditions.push(inArray(repairRequest.categoryId, ids));
-		}
+		// A top-level category also matches requests in its subcategories. An unknown slug
+		// filters nothing. In SQL, so the list needs no extra round trip for the category.
+		const slug = filters.categorySlug;
+		conditions.push(sql`(
+			${repairRequest.categoryId} in (
+				select c.id from ${category} c left join ${category} p on p.id = c.parent_id
+				where c.slug = ${slug} or p.slug = ${slug})
+			or not exists (select 1 from ${category} c where c.slug = ${slug})
+		)`);
 	}
 
 	if (filters.customerId) conditions.push(eq(repairRequest.customerId, filters.customerId));
+
+	if (filters.forRepairerId) conditions.push(swipeableFor(filters.forRepairerId));
 
 	// German full-text search (#27). A query of only stopwords ("die", "und") has no lexemes;
 	// then the old substring match on title and description is used instead.
@@ -152,6 +192,7 @@ export async function listOpenRequests(filters: {
 	}
 
 	const origin = filters.distance ? pointOf(filters.distance.origin) : null;
+	const radiusOnly = !!filters.distance?.radiusKm && !filters.distance.includeShipping;
 	if (filters.distance?.radiusKm && origin) {
 		const within = sql`ST_DWithin(${repairRequest.location}, ${origin}, ${filters.distance.radiusKm * 1000})`;
 		conditions.push(
@@ -161,11 +202,18 @@ export async function listOpenRequests(filters: {
 		);
 	}
 
+	const limit = filters.limit ?? 50;
 	const distanceKm = origin
 		? sql<number | null>`ST_Distance(${repairRequest.location}, ${origin}) / 1000`.mapWith(Number)
 		: null;
 	const newest = desc(repairRequest.createdAt);
 	const sort = filters.sort ?? (tsQuery ? 'relevanz' : 'neu');
+	// Nearest first over many requests (everywhere, or a radius plus shipping, e.g. the map):
+	// only the nearest ones can make the page, found through the location index. A radius
+	// alone already limits the rows through that index.
+	if (sort === 'naechste' && origin && !radiusOnly) {
+		conditions.push(nearEnough(and(...conditions)!, origin, limit));
+	}
 	// Requests without a location or budget go last; ties are broken by newest.
 	const orderBy =
 		sort === 'relevanz' && tsQuery
@@ -178,9 +226,11 @@ export async function listOpenRequests(filters: {
 						? [sql`${repairRequest.budgetCents} asc nulls last`, newest]
 						: [newest];
 
+	// The map never shows cover photos, so it skips looking them up.
+	const columns = filters.withCover === false ? noCoverColumns : listColumns;
 	const rows = await db
 		.select({
-			...listColumns,
+			...columns,
 			lat: latOf(repairRequest.location),
 			lng: lngOf(repairRequest.location),
 			distanceKm: distanceKm ?? sql<null>`null`
@@ -190,17 +240,70 @@ export async function listOpenRequests(filters: {
 		.innerJoin(user, eq(repairRequest.customerId, user.id))
 		.where(and(...conditions))
 		.orderBy(...orderBy)
-		.limit(filters.limit ?? 50);
+		.limit(limit);
 	return rows.map(withCoverUrl);
+}
+
+/** The swipe stack's extra conditions, see `forRepairerId`. */
+function swipeableFor(repairerId: string): SQL {
+	return and(
+		ne(repairRequest.customerId, repairerId),
+		sql`not exists (select 1 from ${hiddenRequest} h where h.request_id = ${repairRequest.id} and h.user_id = ${repairerId})`,
+		sql`not exists (select 1 from ${savedRequest} s where s.request_id = ${repairRequest.id} and s.user_id = ${repairerId})`,
+		sql`not exists (select 1 from ${quote} q where q.request_id = ${repairRequest.id} and q.repairer_id = ${repairerId} and q.status in ('pending', 'accepted'))`
+	)!;
+}
+
+/**
+ * `<->` (index-assisted nearest neighbour) measures on a sphere, the list sorts by the exact
+ * ST_Distance on the spheroid. The two differ by well under 1 % (0.56 % at worst), so a slack
+ * of 2 % on top of the sphere distance of the `limit`-th nearest match is sure to hold every
+ * row that sorts into the first `limit`, ties included.
+ */
+const SPHERE_SLACK = 1.02;
+
+/**
+ * Keeps only matches near enough to make the first `limit` by distance (and those without a
+ * location, which sort last anyway), so the exact distance and the sort only run on those
+ * instead of on every match. `where`: the list's own conditions; the result is the same.
+ * Fewer matches than `limit`: no cutoff (a distance larger than the earth).
+ */
+function nearEnough(where: SQL, origin: SQL, limit: number): SQL {
+	const location = repairRequest.location;
+	const cutoff = sql`(
+		select case when count(*) < ${limit} then 1e9 else max(nearest.d) * ${sql.raw(String(SPHERE_SLACK))} + 1 end
+		from (
+			select ${location} <-> ${origin} as d
+			from ${repairRequest}
+			inner join ${category} on ${eq(repairRequest.categoryId, category.id)}
+			inner join ${user} on ${eq(repairRequest.customerId, user.id)}
+			where ${where} and ${location} is not null
+			order by ${location} <-> ${origin}
+			limit ${limit}
+		) nearest
+	)`;
+	return sql`(${location} is null or ST_DWithin(${location}, ${origin}, ${cutoff}, false))`;
 }
 
 async function listPhotos(requestId: string) {
 	const rows = await db
-		.select({ path: requestImage.storagePath })
+		.select({
+			path: requestImage.storagePath,
+			hasThumb: requestImage.hasThumb,
+			width: requestImage.width,
+			height: requestImage.height
+		})
 		.from(requestImage)
 		.where(eq(requestImage.requestId, requestId))
 		.orderBy(asc(requestImage.sortOrder));
-	return rows.map(({ path }) => ({ path, url: photoUrl(path) }));
+	return rows.map(({ path, hasThumb, width, height }) => ({
+		path,
+		hasThumb,
+		width,
+		height,
+		url: photoUrl(path),
+		thumbUrl: thumbUrl(path, hasThumb)
+	}));
 }
 
 /** Quotes that count as "the request has quotes": every one except withdrawn ones. */
@@ -213,45 +316,66 @@ async function hasQuotes(requestId: string) {
 }
 
 export async function getRequest(id: string) {
-	const [row] = await db
-		.select({
-			...baseColumns,
-			description: repairRequest.description,
-			categoryId: repairRequest.categoryId,
-			timeframe: repairRequest.timeframe,
-			brand: repairRequest.brand,
-			model: repairRequest.model,
-			status: repairRequest.status,
-			expiresAt: repairRequest.expiresAt,
-			customerId: repairRequest.customerId,
-			customerName: user.name,
-			customerBanned: sql<boolean>`${user.bannedAt} is not null`,
-			hiddenAt: repairRequest.hiddenAt
-		})
-		.from(repairRequest)
-		.innerJoin(category, eq(repairRequest.categoryId, category.id))
-		.innerJoin(user, eq(repairRequest.customerId, user.id))
-		.where(eq(repairRequest.id, id));
+	// The photos only need the id, so both queries run at once.
+	const [[row], photos] = await Promise.all([
+		db
+			.select({
+				...baseColumns,
+				description: repairRequest.description,
+				categoryId: repairRequest.categoryId,
+				timeframe: repairRequest.timeframe,
+				brand: repairRequest.brand,
+				model: repairRequest.model,
+				status: repairRequest.status,
+				expiresAt: repairRequest.expiresAt,
+				customerId: repairRequest.customerId,
+				customerName: user.name,
+				customerBanned: sql<boolean>`${user.bannedAt} is not null`,
+				hiddenAt: repairRequest.hiddenAt,
+				visibility: repairRequest.visibility,
+				targetRepairerId: repairRequest.targetRepairerId,
+				serviceListingId: repairRequest.serviceListingId,
+				targetRepairerName: sql<
+					string | null
+				>`(select t.name from ${user} t where t.id = ${repairRequest.targetRepairerId})`
+			})
+			.from(repairRequest)
+			.innerJoin(category, eq(repairRequest.categoryId, category.id))
+			.innerJoin(user, eq(repairRequest.customerId, user.id))
+			.where(eq(repairRequest.id, id)),
+		listPhotos(id)
+	]);
 	if (!row) return null;
-	return { ...row, photos: await listPhotos(id) };
+	return { ...row, photos };
 }
 
-/**
- * Checks photos the user just uploaded: own upload folder, and the file is a real WebP image.
- * Photos already attached to the request (`known`) are not checked again.
- */
-async function verifyNewPhotos(userId: string, paths: string[], known = new Set<string>()) {
-	const fresh = paths.filter((p) => !known.has(p));
-	if (fresh.some((p) => !isOwnPhotoPath(p, userId))) throw new DomainError('Ungültiges Foto.');
-	const ok = await Promise.all(fresh.map(verifyPhoto));
-	if (ok.includes(false)) {
-		throw new DomainError('Ein Foto ist nicht angekommen. Bitte entferne es und lade es neu hoch.');
-	}
+/** `thumbs`: the photos whose thumbnail is in storage; `sizes`: their pixel size, where known. */
+function photoRows(
+	requestId: string,
+	paths: string[],
+	{ thumbs, sizes }: { thumbs: Set<string>; sizes: Map<string, PhotoSize> },
+	offset = 0
+) {
+	return paths.map((storagePath, i) => ({
+		requestId,
+		storagePath,
+		hasThumb: thumbs.has(storagePath),
+		width: sizes.get(storagePath)?.width ?? null,
+		height: sizes.get(storagePath)?.height ?? null,
+		sortOrder: offset + i
+	}));
 }
 
-function photoRows(requestId: string, paths: string[], offset = 0) {
-	return paths.map((storagePath, i) => ({ requestId, storagePath, sortOrder: offset + i }));
-}
+type AttachedPhoto = {
+	path: string;
+	hasThumb: boolean;
+	width: number | null;
+	height: number | null;
+};
+
+/** Thumbnails of the photos already attached plus those of the new ones. */
+const thumbsOf = (photos: AttachedPhoto[], fresh: Set<string>) =>
+	new Set([...fresh, ...photos.filter((p) => p.hasThumb).map((p) => p.path)]);
 
 /** A photo path can only belong to one request (unique index). */
 function rethrowPhotoReuse(error: unknown): never {
@@ -281,21 +405,71 @@ const requestFields = (input: RequestData) => ({
 
 const newExpiry = () => new Date(Date.now() + REQUEST_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
 
-export async function createRequest(customerId: string, input: RequestData) {
+/** A direct request (#35): sent from this listing to its repairer only. */
+export type DirectTarget = { listingId: string };
+
+export async function createRequest(customerId: string, input: RequestData, direct?: DirectTarget) {
 	await requireKnownPlz(input.plz);
-	await verifyNewPhotos(customerId, input.photos);
+	const target = direct ? await resolveDirectTarget(customerId, input, direct) : null;
+	const thumbs = await verifyNewPhotos(customerId, input.photos);
 	try {
 		return await db.transaction(async (tx) => {
 			const [created] = await tx
 				.insert(repairRequest)
-				.values({ customerId, ...requestFields(input), expiresAt: newExpiry() })
+				.values({
+					customerId,
+					...requestFields(input),
+					expiresAt: newExpiry(),
+					...(target
+						? {
+								visibility: 'direct' as const,
+								targetRepairerId: target.repairerId,
+								serviceListingId: target.listingId
+							}
+						: {})
+				})
 				.returning({ id: repairRequest.id });
-			await tx.insert(requestImage).values(photoRows(created.id, input.photos));
+			await tx
+				.insert(requestImage)
+				.values(
+					photoRows(created.id, input.photos, { thumbs, sizes: sizesOf([], input.photoSizes) })
+				);
+			if (target) {
+				const [customer] = await tx
+					.select({ name: user.name })
+					.from(user)
+					.where(eq(user.id, customerId));
+				await notifySafely(tx, target.repairerId, {
+					type: 'direct_request',
+					requestId: created.id,
+					requestTitle: input.title,
+					customerName: customer?.name ?? 'Jemand',
+					listingTitle: target.listingTitle
+				});
+			}
 			return created;
 		});
 	} catch (e) {
 		rethrowPhotoReuse(e);
 	}
+}
+
+/**
+ * Checks the listing a direct request is sent from: public, not the customer's own, and the
+ * request's handover modes are ones the listing offers (else the repairer couldn't quote).
+ */
+async function resolveDirectTarget(customerId: string, input: RequestData, direct: DirectTarget) {
+	const listing = await getListingForDirectRequest(direct.listingId, customerId);
+	if (!listing) {
+		throw new DomainError(
+			'Diese Leistung ist nicht mehr verfügbar. Du kannst eine öffentliche Anfrage stellen.'
+		);
+	}
+	const offered = new Set(listing.handoverModes);
+	if (input.handoverModes.some((m) => !offered.has(m))) {
+		throw new DomainError('Wähle nur Übergabearten, die diese Leistung anbietet.');
+	}
+	return { listingId: listing.id, repairerId: listing.repairerId, listingTitle: listing.title };
 }
 
 /**
@@ -327,7 +501,7 @@ export async function updateRequest(requestId: string, customerId: string, input
 	}
 	await requireKnownPlz(input.plz);
 	const known = new Set(request.photos.map((p) => p.path));
-	await verifyNewPhotos(customerId, input.photos, known);
+	const thumbs = thumbsOf(request.photos, await verifyNewPhotos(customerId, input.photos, known));
 
 	try {
 		await db.transaction(async (tx) => {
@@ -337,7 +511,12 @@ export async function updateRequest(requestId: string, customerId: string, input
 				.where(and(eq(repairRequest.id, requestId), eq(repairRequest.status, 'open')));
 			// Simplest way to apply removals and the new order: replace all rows.
 			await tx.delete(requestImage).where(eq(requestImage.requestId, requestId));
-			await tx.insert(requestImage).values(photoRows(requestId, input.photos));
+			await tx.insert(requestImage).values(
+				photoRows(requestId, input.photos, {
+					thumbs,
+					sizes: sizesOf(request.photos, input.photoSizes)
+				})
+			);
 		});
 	} catch (e) {
 		rethrowPhotoReuse(e);
@@ -358,7 +537,7 @@ export async function addToRequest(
 	if (known.size + added.length > MAX_PHOTOS) {
 		throw new DomainError(`Höchstens ${MAX_PHOTOS} Fotos pro Anfrage.`);
 	}
-	await verifyNewPhotos(customerId, added);
+	const thumbs = await verifyNewPhotos(customerId, added);
 
 	const date = new Date().toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
 	try {
@@ -372,7 +551,10 @@ export async function addToRequest(
 					.where(eq(repairRequest.id, requestId));
 			}
 			if (added.length) {
-				await tx.insert(requestImage).values(photoRows(requestId, added, known.size));
+				const sizes = sizesOf(request.photos, input.photoSizes);
+				await tx
+					.insert(requestImage)
+					.values(photoRows(requestId, added, { thumbs, sizes }, known.size));
 			}
 		});
 	} catch (e) {
@@ -438,4 +620,34 @@ export async function listOwnRequests(customerId: string) {
 		.where(eq(repairRequest.customerId, customerId))
 		.groupBy(repairRequest.id)
 		.orderBy(desc(repairRequest.createdAt));
+}
+
+/**
+ * Direct requests sent to this repairer (#35), newest first, with whether they already quoted.
+ * Hidden ones and those of banned customers are left out, like everywhere else.
+ */
+export async function listDirectRequestsFor(repairerId: string) {
+	return db
+		.select({
+			id: repairRequest.id,
+			title: repairRequest.title,
+			status: repairRequest.status,
+			expiresAt: repairRequest.expiresAt,
+			createdAt: repairRequest.createdAt,
+			customerName: user.name,
+			quoted: sql<boolean>`exists (select 1 from ${quote} q
+				where q.request_id = ${repairRequest.id} and q.repairer_id = ${repairerId})`
+		})
+		.from(repairRequest)
+		.innerJoin(user, eq(repairRequest.customerId, user.id))
+		.where(
+			and(
+				eq(repairRequest.visibility, 'direct'),
+				eq(repairRequest.targetRepairerId, repairerId),
+				isNull(repairRequest.hiddenAt),
+				isNull(user.bannedAt)
+			)
+		)
+		.orderBy(desc(repairRequest.createdAt))
+		.limit(50);
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { fieldAria } from '#lib/field-aria.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -34,24 +35,32 @@
 				<input
 					type="password"
 					name="newPassword"
+					{...fieldAria(errors.newPassword, 'new-password-error')}
 					required
 					minlength="8"
 					autocomplete="new-password"
 					class="mt-1 w-full rounded-md border-edge"
 				/>
-				{#if errors.newPassword}<span class="text-sm text-red-400">{errors.newPassword}</span>{/if}
+				{#if errors.newPassword}
+					<span id="new-password-error" class="text-sm text-red-400" role="alert"
+						>{errors.newPassword}</span
+					>
+				{/if}
 			</label>
 			<label class="block">
 				<span class="text-sm font-medium">Wiederholen</span>
 				<input
 					type="password"
 					name="confirmPassword"
+					{...fieldAria(errors.confirmPassword, 'confirm-password-error')}
 					required
 					autocomplete="new-password"
 					class="mt-1 w-full rounded-md border-edge"
 				/>
 				{#if errors.confirmPassword}
-					<span class="text-sm text-red-400">{errors.confirmPassword}</span>
+					<span id="confirm-password-error" class="text-sm text-red-400" role="alert"
+						>{errors.confirmPassword}</span
+					>
 				{/if}
 			</label>
 			<button

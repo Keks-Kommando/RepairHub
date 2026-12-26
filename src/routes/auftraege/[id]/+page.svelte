@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import { enhance } from '$app/forms';
-	import { formatCents } from '#lib/money.ts';
+	import { customerTotalCents, formatCents, SERVICE_FEE_LABEL } from '#lib/money.ts';
 	import { handoverLabels } from '#lib/handover.ts';
 	import { orderStatusLabels } from '#lib/status.ts';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
@@ -245,7 +245,7 @@
 								class="mt-1 w-full rounded-md border-edge"></textarea>
 						</label>
 						{#if statementErrors.body}
-							<p class="text-red-400">{statementErrors.body}</p>
+							<p class="text-red-400" role="alert">{statementErrors.body}</p>
 						{/if}
 						<button class="rounded-md bg-raised px-3 py-2 font-semibold hover:bg-edge">
 							Senden
@@ -277,7 +277,9 @@
 								</option>
 							{/each}
 						</select>
-						{#if disputeErrors.reason}<p class="mt-1 text-red-400">{disputeErrors.reason}</p>{/if}
+						{#if disputeErrors.reason}<p class="mt-1 text-red-400" role="alert">
+								{disputeErrors.reason}
+							</p>{/if}
 					</label>
 					<label class="block">
 						<span class="font-medium">Was ist passiert? *</span>
@@ -289,7 +291,9 @@
 							maxlength={DISPUTE_TEXT_MAX}
 							class="mt-1 w-full rounded-md border-edge">{disputeValues.details}</textarea
 						>
-						{#if disputeErrors.details}<p class="mt-1 text-red-400">{disputeErrors.details}</p>{/if}
+						{#if disputeErrors.details}<p class="mt-1 text-red-400" role="alert">
+								{disputeErrors.details}
+							</p>{/if}
 					</label>
 					<button
 						class="rounded-md bg-amber-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-amber-300"
@@ -304,7 +308,9 @@
 			<h2 class="mb-3 text-lg font-semibold">Nächster Schritt</h2>
 
 			{#if form?.message}
-				<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+				<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">
+					{form.message}
+				</p>
 			{:else if data.paymentNotice === 'fehler' && order.status === 'awaiting_payment'}
 				<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400">
 					Die Zahlungsseite von Stripe ließ sich gerade nicht öffnen. Versuch es in einem Moment
@@ -320,9 +326,9 @@
 						</p>
 					{:else}
 						<p class="mb-3 text-sm text-neutral-300">
-							Bezahle {formatCents(order.priceCents)}, damit {data.repairerName} loslegen kann. Das Geld
-							bleibt bei RepairHub, bis du die Reparatur bestätigst. Storniert ihr vor Beginn, bekommst
-							du alles zurück.
+							Bezahle {formatCents(customerTotalCents(order))}, damit {data.repairerName} loslegen kann.
+							Das Geld bleibt bei RepairHub, bis du die Reparatur bestätigst. Storniert ihr vor Beginn,
+							bekommst du alles zurück.
 						</p>
 						<!-- No use:enhance: this leaves the site for Stripe Checkout. -->
 						<form method="post" action="?/pay">
@@ -331,6 +337,11 @@
 								Jetzt bezahlen
 							</button>
 						</form>
+						<p class="mt-3 text-xs text-neutral-400">
+							Es gelten die <a href="/agb" class="text-emerald-400 underline underline-offset-2"
+								>AGB</a
+							>, u. a. zu Stornierung, automatischer Bestätigung nach 7 Tagen und Streitfällen.
+						</p>
 					{/if}
 				{:else}
 					<p class="text-sm text-neutral-300">
@@ -412,7 +423,7 @@
 					Der Auftrag wurde storniert.
 					{#if data.payment.refunded}
 						{isCustomer ? 'Du bekommst' : `${data.customerName} bekommt`}
-						{formatCents(order.priceCents)} zurück.
+						{formatCents(isCustomer ? customerTotalCents(order) : order.priceCents)} zurück.
 					{/if}
 				</p>
 			{:else if order.status === 'disputed'}
@@ -427,6 +438,7 @@
 			{#if order.status === 'paid' && isCustomer && isShipping}
 				<form method="post" action="?/tracking" use:enhance class="mt-4 flex gap-2">
 					<input
+						aria-label="Sendungsnummer"
 						name="outboundTracking"
 						maxlength="100"
 						placeholder="Sendungsnummer"
@@ -444,6 +456,7 @@
 					</summary>
 					<form method="post" action="?/cancel" use:enhance class="mt-3 space-y-2">
 						<textarea
+							aria-label="Grund (optional)"
 							name="reason"
 							rows="2"
 							maxlength="500"
@@ -452,7 +465,7 @@
 						<ConfirmButton
 							label="Stornieren"
 							message={data.payment.viaStripe
-								? `Auftrag wirklich stornieren? ${formatCents(order.priceCents)} werden vollständig erstattet, und die Anfrage wird wieder geöffnet.`
+								? `Auftrag wirklich stornieren? ${formatCents(isCustomer ? customerTotalCents(order) : order.priceCents)} werden vollständig erstattet, und die Anfrage wird wieder geöffnet.`
 								: 'Auftrag wirklich stornieren? Die Anfrage wird danach wieder geöffnet.'}
 							class="{button} bg-red-500 text-neutral-950 hover:bg-red-400"
 						/>
@@ -494,7 +507,7 @@
 									<label
 										class="cursor-pointer text-3xl leading-none {n <= (hovered || rating)
 											? 'text-amber-400'
-											: 'text-neutral-600'}"
+											: 'text-neutral-500'}"
 										onmouseenter={() => (hovered = n)}
 										onmouseleave={() => (hovered = 0)}
 									>
@@ -572,6 +585,19 @@
 					<dt>Reparaturpreis</dt>
 					<dd class="font-semibold">{formatCents(order.priceCents)}</dd>
 				</div>
+				{#if isCustomer && order.serviceFeeCents > 0}
+					<div class="flex justify-between text-neutral-300">
+						<dt>{SERVICE_FEE_LABEL}</dt>
+						<dd>+{formatCents(order.serviceFeeCents)}</dd>
+					</div>
+					<div
+						class="flex justify-between border-t border-edge pt-1 font-semibold"
+						data-testid="order-total"
+					>
+						<dt>Du zahlst</dt>
+						<dd>{formatCents(customerTotalCents(order))}</dd>
+					</div>
+				{/if}
 				{#if !isCustomer}
 					<div class="flex justify-between text-neutral-300">
 						<dt>Provision ({order.commissionRateBp / 100} %)</dt>

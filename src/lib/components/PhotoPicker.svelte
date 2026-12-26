@@ -1,16 +1,37 @@
 <script module lang="ts">
-	export type Photo = { path: string; url: string; locked?: boolean };
+	/**
+	 * `thumbUrl`: the small copy for previews, where there is one. `width`/`height`: pixel size of
+	 * a photo uploaded just now; the server keeps it for photos it already has.
+	 */
+	export type Photo = {
+		path: string;
+		url: string;
+		thumbUrl?: string;
+		locked?: boolean;
+		width?: number | null;
+		height?: number | null;
+	};
 </script>
 
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { PHOTO_MAX_ORIGINAL_BYTES, shrinkPhoto } from '#lib/images.ts';
+	import { photoSizeValue } from '#lib/photo-sizes.ts';
 
 	let {
 		photos = $bindable([]),
 		busy = $bindable(false),
 		max = 8,
-		name = 'photos'
-	}: { photos: Photo[]; busy?: boolean; max?: number; name?: string } = $props();
+		name = 'photos',
+		sizeName = 'photoSizes'
+	}: {
+		photos: Photo[];
+		busy?: boolean;
+		max?: number;
+		name?: string;
+		/** Hidden fields `<path>=<w>x<h>` for the new photos (src/lib/photo-sizes.ts). */
+		sizeName?: string;
+	} = $props();
 
 	let input = $state<HTMLInputElement>();
 	let problems = $state<string[]>([]);
@@ -36,7 +57,7 @@
 		busy = true;
 		uploading = Math.min(files.length, free);
 		try {
-			const shrunk: Blob[] = [];
+			const shrunk: Awaited<ReturnType<typeof shrinkPhoto>>[] = [];
 			for (const file of files.slice(0, free)) {
 				if (file.size > PHOTO_MAX_ORIGINAL_BYTES) {
 					problems.push(`„${file.name}“ ist größer als 10 MB.`);
@@ -55,7 +76,7 @@
 			const res = await fetch('/api/uploads/request-photos', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ types: shrunk.map((b) => b.type) })
+				body: JSON.stringify({ types: shrunk.map((s) => s.photo.type) })
 			});
 			if (!res.ok) {
 				problems.push(
@@ -63,16 +84,23 @@
 				);
 				return;
 			}
-			const { uploads } = (await res.json()) as { uploads: { path: string; uploadUrl: string }[] };
+			const { uploads } = (await res.json()) as {
+				uploads: { path: string; uploadUrl: string; thumbUploadUrl: string }[];
+			};
+			const put = (url: string, blob: Blob) =>
+				fetch(url, { method: 'PUT', headers: { 'Content-Type': blob.type }, body: blob })
+					.then((r) => r.ok)
+					.catch(() => false);
 
 			const results = await Promise.all(
-				uploads.map(async ({ path, uploadUrl }, i) => {
-					const put = await fetch(uploadUrl, {
-						method: 'PUT',
-						headers: { 'Content-Type': shrunk[i].type },
-						body: shrunk[i]
-					}).catch(() => null);
-					return put?.ok ? { path, url: URL.createObjectURL(shrunk[i]) } : null;
+				uploads.map(async ({ path, uploadUrl, thumbUploadUrl }, i) => {
+					const { photo, thumb, size } = shrunk[i];
+					// A lost thumbnail is fine: the server notices and cards load the photo instead.
+					const [ok] = await Promise.all([
+						put(uploadUrl, photo),
+						thumb ? put(thumbUploadUrl, thumb) : false
+					]);
+					return ok ? { path, url: URL.createObjectURL(photo), ...size } : null;
 				})
 			);
 			const done = results.filter((r) => r !== null);
@@ -86,10 +114,13 @@
 		}
 	}
 
-	function remove(index: number) {
+	async function remove(index: number) {
 		const removed = photos[index];
 		photos = photos.filter((_, i) => i !== index);
 		if (removed.url.startsWith('blob:')) URL.revokeObjectURL(removed.url);
+		// The focused button is gone with its photo; keyboard users continue at "Fotos hinzufügen".
+		await tick();
+		input?.focus();
 	}
 
 	function moveToFront(index: number) {
@@ -100,13 +131,24 @@
 <div>
 	{#each photos as photo (photo.path)}
 		<input type="hidden" {name} value={photo.path} />
+		{#if photo.width && photo.height}
+			<input
+				type="hidden"
+				name={sizeName}
+				value={photoSizeValue(photo.path, { width: photo.width, height: photo.height })}
+			/>
+		{/if}
 	{/each}
 
 	{#if photos.length}
 		<ul class="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
 			{#each photos as photo, i (photo.path)}
 				<li class="group relative aspect-square overflow-hidden rounded-md bg-raised">
-					<img src={photo.url} alt="Foto {i + 1}" class="size-full object-cover" />
+					<img
+						src={photo.thumbUrl ?? photo.url}
+						alt="Foto {i + 1}"
+						class="size-full object-cover"
+					/>
 					{#if i === 0}
 						<span
 							class="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white"
@@ -166,7 +208,10 @@
 		</label>
 	{/if}
 
+	<p class="sr-only" role="status">
+		{busy ? `Lade ${uploading} ${uploading === 1 ? 'Foto' : 'Fotos'} hoch` : ''}
+	</p>
 	{#each problems as problem, i (i)}
-		<p class="mt-1 text-sm text-red-400">{problem}</p>
+		<p class="mt-1 text-sm text-red-400" role="alert">{problem}</p>
 	{/each}
 </div>

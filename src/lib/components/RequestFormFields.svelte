@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { handoverLabels, handoverModes } from '#lib/handover.ts';
+	import { handoverLabels, handoverModes, type HandoverMode } from '#lib/handover.ts';
 	import { timeframeLabels, timeframes } from '#lib/timeframe.ts';
 	import { MAX_PHOTOS, type RequestFormValues } from '#lib/schemas/request.ts';
 	import type { CategoryGroup } from '#lib/server/requests.ts';
+	import { fieldAria } from '#lib/field-aria.ts';
 	import PhotoPicker, { type Photo } from './PhotoPicker.svelte';
 	import PlzCityFields from './PlzCityFields.svelte';
 
@@ -11,19 +12,27 @@
 		values,
 		errors,
 		photos = $bindable(),
-		busy = $bindable(false)
+		busy = $bindable(false),
+		modes = handoverModes
 	}: {
 		categories: CategoryGroup[];
 		values: RequestFormValues;
 		errors: Record<string, string>;
 		photos: Photo[];
 		busy?: boolean;
+		/** Handover modes to choose from; a direct request (#35) only offers the listing's. */
+		modes?: readonly HandoverMode[];
 	} = $props();
+
+	const uid = $props.id();
+	const errorId = (field: string) => `${uid}-${field}-error`;
+	/** aria-invalid + aria-describedby for a field, while it has an error. */
+	const aria = (field: string) => fieldAria(errors[field], errorId(field));
 </script>
 
 {#snippet error(field: string)}
 	{#if errors[field]}
-		<p class="mt-1 text-sm text-red-400">{errors[field]}</p>
+		<p id={errorId(field)} class="mt-1 text-sm text-red-400" role="alert">{errors[field]}</p>
 	{/if}
 {/snippet}
 
@@ -31,6 +40,7 @@
 	<span class="text-sm font-medium">Titel *</span>
 	<input
 		name="title"
+		{...aria('title')}
 		required
 		maxlength="80"
 		placeholder="z. B. iPhone 13 – Display gesprungen"
@@ -44,6 +54,7 @@
 	<span class="text-sm font-medium">Kategorie *</span>
 	<select
 		name="categoryId"
+		{...aria('categoryId')}
 		required
 		value={values.categoryId}
 		class="mt-1 w-full rounded-md border-edge"
@@ -68,6 +79,7 @@
 	<span class="text-sm font-medium">Beschreibung des Defekts *</span>
 	<textarea
 		name="description"
+		{...aria('description')}
 		required
 		rows="5"
 		maxlength="2000"
@@ -97,10 +109,10 @@
 	</label>
 </div>
 
-<fieldset>
+<fieldset aria-describedby={errors.handoverModes ? errorId('handoverModes') : undefined}>
 	<legend class="text-sm font-medium">Übergabe *</legend>
 	<div class="mt-2 flex flex-wrap gap-4">
-		{#each handoverModes as mode (mode)}
+		{#each modes as mode (mode)}
 			<label class="flex items-center gap-2">
 				<input
 					type="checkbox"
@@ -134,6 +146,7 @@
 			<span class="text-neutral-300">bis ca.</span>
 			<input
 				name="budget"
+				{...aria('budget')}
 				inputmode="decimal"
 				maxlength="12"
 				placeholder="50"
@@ -146,7 +159,12 @@
 	</label>
 	<label class="block">
 		<span class="text-sm font-medium">Zeitrahmen (optional)</span>
-		<select name="timeframe" value={values.timeframe} class="mt-1 w-full rounded-md border-edge">
+		<select
+			name="timeframe"
+			{...aria('timeframe')}
+			value={values.timeframe}
+			class="mt-1 w-full rounded-md border-edge"
+		>
 			<option value="">keine Angabe</option>
 			{#each timeframes as t (t)}
 				<option value={t}>{timeframeLabels[t]}</option>

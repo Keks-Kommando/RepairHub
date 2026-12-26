@@ -23,6 +23,10 @@ export const handoverMode = pgEnum('handover_mode', ['shipping', 'dropoff', 'ons
 
 export const requestStatus = pgEnum('request_status', ['open', 'assigned', 'closed', 'expired']);
 
+// Technical.md 3.3: public requests are listed for every repairer; a direct request is sent from a
+// service listing (#35) and only that repairer can see it and quote.
+export const requestVisibility = pgEnum('request_visibility', ['public', 'direct']);
+
 export const requestTimeframe = pgEnum('request_timeframe', ['flexible', 'within_week', 'urgent']);
 
 export const quoteStatus = pgEnum('quote_status', [
@@ -139,6 +143,16 @@ export const repairRequest = pgTable(
 		isTest: boolean('is_test').notNull().default(false),
 		// Hidden by an admin after a report (#52): closed, and only the owner and admins see it.
 		hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+		// Direct requests (#35): only `target_repairer_id` sees them besides the owner and admins.
+		// If that account is deleted the request stays direct with no target, so nobody else sees it.
+		visibility: requestVisibility('visibility').notNull().default('public'),
+		targetRepairerId: text('target_repairer_id').references(() => user.id, {
+			onDelete: 'set null'
+		}),
+		// The listing it was sent from; kept for the record, may be deleted later.
+		serviceListingId: uuid('service_listing_id').references((): AnyPgColumn => serviceListing.id, {
+			onDelete: 'set null'
+		}),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 		updatedAt: timestamp('updated_at', { withTimezone: true })
 			.defaultNow()
@@ -149,7 +163,24 @@ export const repairRequest = pgTable(
 		index('repair_request_status_created_idx').on(table.status, table.createdAt),
 		index('repair_request_customer_idx').on(table.customerId),
 		index('repair_request_location_idx').using('gist', table.location),
-		index('repair_request_search_idx').using('gin', table.searchVector)
+		index('repair_request_search_idx').using('gin', table.searchVector),
+		index('repair_request_target_repairer_idx')
+			.on(table.targetRepairerId)
+			.where(sql`${table.targetRepairerId} is not null`),
+		// A public request never has a target repairer.
+		check(
+			'repair_request_public_has_no_target',
+			sql`${table.visibility} = 'direct' or ${table.targetRepairerId} is null`
+		),
+		// Maintenance cron: open requests whose time ran out.
+		index('repair_request_open_expires_idx')
+			.on(table.expiresAt)
+			.where(sql`${table.status} = 'open'`),
+		// Nearest-first lists and the map (KNN `<->`, see listOpenRequests): only open requests,
+		// so the index walk doesn't step over the closed and expired majority.
+		index('repair_request_open_location_idx')
+			.using('gist', table.location)
+			.where(sql`${table.status} = 'open'`)
 	]
 );
 
@@ -162,6 +193,12 @@ export const requestImage = pgTable(
 			.notNull()
 			.references(() => repairRequest.id, { onDelete: 'cascade' }),
 		storagePath: text('storage_path').notNull().unique(),
+		// A small `…_thumb.<ext>` copy for cards sits next to the photo (src/lib/photo-paths.ts).
+		hasThumb: boolean('has_thumb').notNull().default(false),
+		// Pixel size as uploaded, so the page can reserve the space (no layout shift). Null for
+		// photos from before it was stored.
+		width: integer('width'),
+		height: integer('height'),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},
@@ -175,6 +212,66 @@ const timestamps = {
 		.$onUpdate(() => new Date())
 		.notNull()
 };
+
+/** German search document of a listing: the title weighs most (A), the description less (B). */
+const listingSearchDocument = sql`setweight(to_tsvector('german'::regconfig, coalesce("title", '')), 'A') || setweight(to_tsvector('german'::regconfig, coalesce("description", '')), 'B')`;
+
+// Service listings (#33, Technical.md 3.4): what a repairer offers. Customers can't book one at a
+// fixed price; they send a direct request from it (#35). The location is the repairer's profile
+// PLZ, read through `user.plz` when searching, so it never goes stale.
+export const serviceListing = pgTable(
+	'service_listing',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		repairerId: text('repairer_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		categoryId: uuid('category_id')
+			.notNull()
+			.references(() => category.id),
+		title: text('title').notNull(),
+		description: text('description').notNull(),
+		// "ab X €"; null = "Preis auf Anfrage".
+		priceFromCents: integer('price_from_cents'),
+		// A subset of the repairer's modes when saved.
+		handoverModes: handoverMode('handover_modes').array().notNull(),
+		isActive: boolean('is_active').notNull().default(true),
+		// Hidden by an admin after a report (#52): only the owner and admins see it.
+		hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+		searchVector: tsvector('search_vector').generatedAlwaysAs(listingSearchDocument),
+		...timestamps
+	},
+	(table) => [
+		index('service_listing_repairer_idx').on(table.repairerId),
+		index('service_listing_category_idx').on(table.categoryId),
+		index('service_listing_search_idx').using('gin', table.searchVector),
+		check(
+			'service_listing_price_positive',
+			sql`${table.priceFromCents} is null or ${table.priceFromCents} > 0`
+		)
+	]
+);
+
+// Example photos of a listing (0–8), in the same public bucket and `<userId>/<uuid>` path scheme
+// as request photos.
+export const listingImage = pgTable(
+	'listing_image',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		listingId: uuid('listing_id')
+			.notNull()
+			.references(() => serviceListing.id, { onDelete: 'cascade' }),
+		storagePath: text('storage_path').notNull().unique(),
+		// A small `…_thumb.<ext>` copy for cards sits next to the photo (src/lib/photo-paths.ts).
+		hasThumb: boolean('has_thumb').notNull().default(false),
+		// Pixel size as uploaded (null for older photos), like request_image.
+		width: integer('width'),
+		height: integer('height'),
+		sortOrder: integer('sort_order').notNull().default(0),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [index('listing_image_listing_idx').on(table.listingId, table.sortOrder)]
+);
 
 export const quote = pgTable(
 	'quote',
@@ -202,7 +299,51 @@ export const quote = pgTable(
 			.on(table.requestId, table.repairerId)
 			.where(sql`${table.status} = 'pending'`),
 		index('quote_repairer_idx').on(table.repairerId),
+		// Quotes of one request (owner view, "has quotes", cascade on request delete).
+		index('quote_request_idx').on(table.requestId, table.createdAt),
+		// Maintenance cron: pending quotes past their validity.
+		index('quote_pending_valid_until_idx')
+			.on(table.validUntil)
+			.where(sql`${table.status} = 'pending'`),
 		check('quote_price_positive', sql`${table.priceCents} > 0`)
+	]
+);
+
+// Swiping through requests (#62) and the Merkliste (#63): a repairer saves a request to quote on
+// later, or hides it from their own swipe stack. One row per repairer and request; both go when
+// either side is deleted. The primary key (user, request) also serves "my saved/hidden ones".
+export const savedRequest = pgTable(
+	'saved_request',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		requestId: uuid('request_id')
+			.notNull()
+			.references(() => repairRequest.id, { onDelete: 'cascade' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		primaryKey({ columns: [table.userId, table.requestId] }),
+		// Cascade on request delete.
+		index('saved_request_request_idx').on(table.requestId)
+	]
+);
+
+export const hiddenRequest = pgTable(
+	'hidden_request',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		requestId: uuid('request_id')
+			.notNull()
+			.references(() => repairRequest.id, { onDelete: 'cascade' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [
+		primaryKey({ columns: [table.userId, table.requestId] }),
+		index('hidden_request_request_idx').on(table.requestId)
 	]
 );
 
@@ -228,6 +369,12 @@ export const order = pgTable(
 		commissionRateBp: integer('commission_rate_bp').notNull(),
 		commissionCents: integer('commission_cents').notNull(),
 		payoutCents: integer('payout_cents').notNull(),
+		// Customer service fee (Käuferschutz), paid on top of the price and kept by the platform;
+		// not part of the payout. Rate and fixed part are stored like the commission rate. Orders
+		// from before the fee have 0 everywhere.
+		serviceFeeRateBp: integer('service_fee_rate_bp').notNull().default(0),
+		serviceFeeFixedCents: integer('service_fee_fixed_cents').notNull().default(0),
+		serviceFeeCents: integer('service_fee_cents').notNull().default(0),
 		handoverMode: handoverMode('handover_mode').notNull(),
 		status: orderStatus('status').notNull(),
 		outboundTracking: text('outbound_tracking'),
@@ -248,7 +395,11 @@ export const order = pgTable(
 	(table) => [
 		index('order_customer_idx').on(table.customerId),
 		index('order_repairer_idx').on(table.repairerId),
+		index('order_request_idx').on(table.requestId),
+		// Maintenance cron scans by status (unpaid, auto-confirm, held payouts).
+		index('order_status_idx').on(table.status),
 		check('order_price_positive', sql`${table.priceCents} > 0`),
+		check('order_service_fee_not_negative', sql`${table.serviceFeeCents} >= 0`),
 		check(
 			'order_money_adds_up',
 			sql`${table.commissionCents} + ${table.payoutCents} = ${table.priceCents}`
@@ -330,6 +481,9 @@ export const messageImage = pgTable(
 			.notNull()
 			.references(() => message.id, { onDelete: 'cascade' }),
 		storagePath: text('storage_path').notNull().unique(),
+		// Pixel size as uploaded (null for older images), like request_image.
+		width: integer('width'),
+		height: integer('height'),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 	},
@@ -419,7 +573,8 @@ export const notificationType = pgEnum('notification_type', [
 	'report_resolved',
 	'dispute_opened',
 	'dispute_statement',
-	'dispute_resolved'
+	'dispute_resolved',
+	'direct_request'
 ]);
 
 // In-app notifications (#41). Title and body are written in German when the event happens, so a
@@ -443,6 +598,10 @@ export const notification = pgTable(
 	},
 	(table) => [
 		index('notification_user_created_idx').on(table.userId, table.createdAt),
+		// Unread badge, loaded on every page.
+		index('notification_unread_idx')
+			.on(table.userId)
+			.where(sql`${table.readAt} is null`),
 		uniqueIndex('notification_unread_group_idx')
 			.on(table.userId, table.groupKey)
 			.where(sql`${table.readAt} is null and ${table.groupKey} is not null`)
@@ -461,12 +620,29 @@ export const categoryRelations = relations(category, ({ one, many }) => ({
 
 export const repairRequestRelations = relations(repairRequest, ({ one, many }) => ({
 	customer: one(user, { fields: [repairRequest.customerId], references: [user.id] }),
+	listing: one(serviceListing, {
+		fields: [repairRequest.serviceListingId],
+		references: [serviceListing.id]
+	}),
 	category: one(category, { fields: [repairRequest.categoryId], references: [category.id] }),
 	images: many(requestImage)
 }));
 
 export const requestImageRelations = relations(requestImage, ({ one }) => ({
 	request: one(repairRequest, { fields: [requestImage.requestId], references: [repairRequest.id] })
+}));
+
+export const serviceListingRelations = relations(serviceListing, ({ one, many }) => ({
+	repairer: one(user, { fields: [serviceListing.repairerId], references: [user.id] }),
+	category: one(category, { fields: [serviceListing.categoryId], references: [category.id] }),
+	images: many(listingImage)
+}));
+
+export const listingImageRelations = relations(listingImage, ({ one }) => ({
+	listing: one(serviceListing, {
+		fields: [listingImage.listingId],
+		references: [serviceListing.id]
+	})
 }));
 
 export const quoteRelations = relations(quote, ({ one }) => ({
@@ -555,7 +731,13 @@ export const userAddress = pgTable('user_address', {
 
 // Reports (#52). `reporter_id` null = a system report (a chat message flagged for contact
 // details). `target_id` is text because user ids are text and the others uuids.
-export const reportTarget = pgEnum('report_target', ['request', 'user', 'review', 'message']);
+export const reportTarget = pgEnum('report_target', [
+	'request',
+	'user',
+	'review',
+	'message',
+	'listing'
+]);
 export const reportReason = pgEnum('report_reason', ['spam', 'fraud', 'abuse', 'contact', 'other']);
 export const reportStatus = pgEnum('report_status', ['open', 'resolved', 'dismissed']);
 
@@ -620,8 +802,10 @@ export const dispute = pgTable(
 		// The order's status before the dispute, for the record.
 		previousStatus: orderStatus('previous_status').notNull(),
 		decision: disputeDecision('decision'),
-		// The settlement (adds up to the order price). The order's own money columns keep the
-		// original split; payouts of a decided dispute use `payout_cents` from here.
+		// The settlement. refund + payout + commission adds up to the order price, plus the service
+		// fee on a full refund (which refunds the fee too); otherwise the platform keeps the fee.
+		// The order's own money columns keep the original split; payouts of a decided dispute use
+		// `payout_cents` from here.
 		refundCents: integer('refund_cents'),
 		payoutCents: integer('payout_cents'),
 		commissionCents: integer('commission_cents'),

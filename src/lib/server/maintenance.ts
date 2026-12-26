@@ -4,6 +4,7 @@
 import { and, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
+	listingImage,
 	messageImage,
 	notification,
 	order,
@@ -247,10 +248,14 @@ export async function findOrphanFiles(limit: number) {
 	if (!hasStorage) return empty;
 
 	const age = sql`now() - make_interval(hours => ${ORPHAN_MIN_AGE_HOURS})`;
+	// A thumbnail `<uuid>_thumb.<ext>` is in use while its photo `<uuid>.<ext>` is.
+	const photoName = sql`regexp_replace(o.name, '_thumb(\\.(webp|jpg))$', '\\1')`;
 	const kinds = [
 		{
 			bucket: storageBuckets.photos,
-			unused: sql`not exists (select 1 from ${requestImage} where ${requestImage.storagePath} = o.name)`
+			// Request photos and listing photos (#33) share the bucket.
+			unused: sql`not exists (select 1 from ${requestImage} where ${requestImage.storagePath} = ${photoName})
+				and not exists (select 1 from ${listingImage} where ${listingImage.storagePath} = ${photoName})`
 		},
 		{
 			bucket: storageBuckets.chat,

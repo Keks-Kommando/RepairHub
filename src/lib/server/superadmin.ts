@@ -24,6 +24,7 @@ import {
 	adminLog,
 	category,
 	conversation,
+	hiddenRequest,
 	message,
 	emailOutbox,
 	messageImage,
@@ -32,20 +33,30 @@ import {
 	orderEvent,
 	quote,
 	repairRequest,
+	listingImage,
 	repairerProfile,
 	requestImage,
+	savedRequest,
+	serviceListing,
 	session,
 	user,
 	userAddress,
 	userAvatar
 } from '#lib/server/db/schema.ts';
 import { isTestRequest } from '#lib/server/test-data.ts';
+import { deleteUsersInTx, reopenRequests } from '#lib/server/test-accounts.ts';
+import { seedDemoData, wipeDemoData, type DemoDeps } from '#lib/server/demo-data/seed.ts';
 import { DomainError, failOnDomainError, isUniqueViolation } from '#lib/server/errors.ts';
 import { lookupPlz, plzLocation, UNKNOWN_PLZ } from '#lib/server/geo.ts';
 import { autoConfirmDate, releasePayout } from '#lib/server/orders.ts';
 import { refundPayment } from '#lib/server/payments.ts';
 import { loginUrl } from '#lib/server/redirect.ts';
-import { deleteChatImages, deletePhotos } from '#lib/server/storage.ts';
+import {
+	deleteChatImages,
+	deletePhotos,
+	storageEnabled,
+	uploadPhoto
+} from '#lib/server/storage.ts';
 import { callStripe, stripeEnabled } from '#lib/server/stripe.ts';
 import {
 	QUOTE_MESSAGES,
@@ -286,7 +297,11 @@ export async function wipeUser(
 				.select({ id: repairRequest.id })
 				.from(repairRequest)
 				.where(eq(repairRequest.customerId, userId));
-			photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, ownRequests));
+			photoPaths = [
+				...(await photoPathsWhere(tx, inArray(requestImage.requestId, ownRequests))),
+				// Example photos of their service listings (#33); the rows go by cascade.
+				...(await listingPhotoPathsOf(tx, userId))
+			];
 			// Every chat they took part in goes with them (cascade), images included.
 			chatPaths = await chatImagePathsWhere(
 				tx,
@@ -357,7 +372,12 @@ export async function anonymiseInTx(tx: Tx, userId: string) {
 		.select({ id: repairRequest.id })
 		.from(repairRequest)
 		.where(and(eq(repairRequest.customerId, userId), withoutOrder));
-	const photoPaths = await photoPathsWhere(tx, inArray(requestImage.requestId, deletable));
+	const photoPaths = [
+		...(await photoPathsWhere(tx, inArray(requestImage.requestId, deletable))),
+		...(await listingPhotoPathsOf(tx, userId))
+	];
+	// Service listings (#33) go completely; direct requests sent from them only lose the link.
+	await tx.delete(serviceListing).where(eq(serviceListing.repairerId, userId));
 	// Chats on their deleted requests go too; other chats stay (anonymised, shared data).
 	let chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, deletable));
 	await tx.delete(repairRequest).where(and(eq(repairRequest.customerId, userId), withoutOrder));
@@ -418,6 +438,9 @@ export async function anonymiseInTx(tx: Tx, userId: string) {
 		chatPaths = [...chatPaths, ...sentImages.map((i) => i.path)];
 	}
 	await tx.delete(notification).where(eq(notification.userId, userId));
+	// Merkliste and hidden requests (#62, #63): the user row stays, so no cascade does it.
+	await tx.delete(savedRequest).where(eq(savedRequest.userId, userId));
+	await tx.delete(hiddenRequest).where(eq(hiddenRequest.userId, userId));
 	// Their emails in the outbox (#51) too.
 	await tx.delete(emailOutbox).where(eq(emailOutbox.userId, userId));
 	return { photoPaths, chatPaths: [...new Set(chatPaths)] };
@@ -425,6 +448,15 @@ export async function anonymiseInTx(tx: Tx, userId: string) {
 
 // ---------------------------------------------------------------------------
 // Requests and quotes
+
+async function listingPhotoPathsOf(tx: Tx, repairerId: string) {
+	const rows = await tx
+		.select({ path: listingImage.storagePath })
+		.from(listingImage)
+		.innerJoin(serviceListing, eq(listingImage.listingId, serviceListing.id))
+		.where(eq(serviceListing.repairerId, repairerId));
+	return rows.map((r) => r.path);
+}
 
 async function photoPathsWhere(tx: Tx, condition: SQL | undefined) {
 	const rows = await tx
@@ -446,18 +478,6 @@ async function chatImagePathsWhere(tx: Tx, condition: SQL | undefined) {
 		.innerJoin(conversation, eq(message.conversationId, conversation.id))
 		.where(condition);
 	return rows.map((r) => r.path);
-}
-
-/** Requests that lost their order go back to `open`, with the quotes that order had rejected. */
-async function reopenRequests(tx: Tx, requestIds: string[]) {
-	await tx
-		.update(repairRequest)
-		.set({ status: 'open' })
-		.where(and(inArray(repairRequest.id, requestIds), eq(repairRequest.status, 'assigned')));
-	await tx
-		.update(quote)
-		.set({ status: 'pending' })
-		.where(and(inArray(quote.requestId, requestIds), eq(quote.status, 'rejected')));
 }
 
 export async function listRequestsForAdmin(search: string, onlyTest: boolean) {
@@ -935,48 +955,62 @@ export async function generateTestRequests(actorId: string, count: number, owner
 	return { requests: count, quotes };
 }
 
-/** Removes the test account pool and everything they did (like a full user wipe each). */
+/**
+ * Removes every test account (the pool and the demo accounts) and everything they did, like a
+ * full user wipe each.
+ */
 export async function deleteTestAccounts(actorId: string) {
 	const testUsers = await db.select({ id: user.id }).from(user).where(eq(user.isTest, true));
 	const ids = testUsers.map((u) => u.id);
 	if (!ids.length) return 0;
-	let photoPaths: string[] = [];
-	let chatPaths: string[] = [];
-	await db.transaction(async (tx) => {
-		photoPaths = await photoPathsWhere(
-			tx,
-			inArray(
-				requestImage.requestId,
-				tx
-					.select({ id: repairRequest.id })
-					.from(repairRequest)
-					.where(inArray(repairRequest.customerId, ids))
-			)
-		);
-		chatPaths = await chatImagePathsWhere(
-			tx,
-			or(inArray(conversation.customerId, ids), inArray(conversation.repairerId, ids))
-		);
-		const orders = await tx
-			.select({ id: order.id, requestId: order.requestId, customerId: order.customerId })
-			.from(order)
-			.where(or(inArray(order.customerId, ids), inArray(order.repairerId, ids)));
-		if (orders.length) {
-			await tx.delete(order).where(
-				inArray(
-					order.id,
-					orders.map((o) => o.id)
-				)
-			);
-			const reopened = orders.filter((o) => !ids.includes(o.customerId)).map((o) => o.requestId);
-			if (reopened.length) await reopenRequests(tx, reopened);
-		}
-		await tx.delete(user).where(inArray(user.id, ids));
-	});
+	const { photoPaths, chatPaths } = await db.transaction((tx) => deleteUsersInTx(tx, ids));
 	await deletePhotos(photoPaths);
 	await deleteChatImages(chatPaths);
 	await logAction(actorId, 'Testkonten gelöscht', `${ids.length} Konten`);
 	return ids.length;
+}
+
+// ---------------------------------------------------------------------------
+// Demo data (#61)
+
+/** Pictures come from static/demo/ through the app itself, photos go to the photo bucket. */
+function demoDeps(fetch: typeof globalThis.fetch): DemoDeps {
+	return {
+		loadImage: async (name) => {
+			const res = await fetch(`/demo/${name}.webp`);
+			if (!res.ok) throw new Error(`Demo image ${name} not found (${res.status})`);
+			return new Uint8Array(await res.arrayBuffer());
+		},
+		uploadPhoto,
+		deletePhotos,
+		deleteChatImages
+	};
+}
+
+/** Creates the demo data, replacing an earlier set. `fetch` is the event's, for static/demo/. */
+export async function createDemoData(actorId: string, fetch: typeof globalThis.fetch) {
+	if (!storageEnabled) {
+		throw new DomainError('Für die Demo-Daten muss der Foto-Speicher eingerichtet sein.');
+	}
+	const counts = await seedDemoData(db, demoDeps(fetch));
+	await logAction(
+		actorId,
+		'Demo-Daten angelegt',
+		`${counts.users} Konten, ${counts.requests} Anfragen, ${counts.orders} Aufträge`,
+		{ ...counts }
+	);
+	return counts;
+}
+
+/** Removes the demo accounts with everything they did. Other test data and real users stay. */
+export async function deleteDemoData(actorId: string) {
+	const result = await wipeDemoData(db, { deletePhotos, deleteChatImages });
+	if (result.users) {
+		await logAction(actorId, 'Demo-Daten gelöscht', `${result.users} Konten`, {
+			dateien: result.files
+		});
+	}
+	return result;
 }
 
 export async function listUserOptions() {

@@ -8,17 +8,30 @@
 		class: triggerClass = ''
 	}: { label: string; message: string; confirmLabel?: string; class?: string } = $props();
 
-	let open = $state(false);
+	let details = $state<HTMLDetailsElement>();
+	let trigger = $state<HTMLElement>();
+
+	/**
+	 * Closing hides the focused button, so focus goes back to the trigger. Reads and sets
+	 * `details.open` itself: the toggle event (and so a bound state) can lag behind fast keys.
+	 */
+	function close() {
+		if (details) details.open = false;
+		trigger?.focus();
+	}
 </script>
 
 <svelte:window
 	onkeydown={(e) => {
-		if (open && e.key === 'Escape') open = false;
+		if (details?.open && e.key === 'Escape') close();
 	}}
 />
 
-<details class="relative" bind:open>
-	<summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden {triggerClass}">
+<details class="relative" bind:this={details}>
+	<summary
+		bind:this={trigger}
+		class="cursor-pointer list-none [&::-webkit-details-marker]:hidden {triggerClass}"
+	>
 		{label}
 	</summary>
 	<div
@@ -31,7 +44,7 @@
 			<button
 				type="button"
 				class="rounded-md px-3 py-2 text-sm font-semibold text-neutral-300 hover:bg-edge"
-				onclick={() => (open = false)}
+				onclick={close}
 			>
 				Abbrechen
 			</button>

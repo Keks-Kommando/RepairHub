@@ -12,6 +12,7 @@
 	import Checks from 'phosphor-svelte/lib/Checks';
 	import Clock from 'phosphor-svelte/lib/Clock';
 	import CreditCard from 'phosphor-svelte/lib/CreditCard';
+	import EnvelopeSimple from 'phosphor-svelte/lib/EnvelopeSimple';
 	import Money from 'phosphor-svelte/lib/Money';
 	import Package from 'phosphor-svelte/lib/Package';
 	import Star from 'phosphor-svelte/lib/Star';
@@ -24,6 +25,7 @@
 
 	const icons: Record<NotificationKind, typeof Bell> = {
 		new_quote: Tag,
+		direct_request: EnvelopeSimple,
 		quote_accepted: CheckCircle,
 		quote_rejected: XCircle,
 		order_paid: CreditCard,

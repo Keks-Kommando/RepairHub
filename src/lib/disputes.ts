@@ -53,38 +53,55 @@ export const statementSchema = z.object({
 });
 
 export type Settlement = {
-	/** Back to the customer. */
+	/** Back to the customer (on a full refund including the service fee). */
 	refundCents: number;
 	/** To the repairer. */
 	payoutCents: number;
 	/** Kept by the platform. */
 	commissionCents: number;
+	/** Service fee the platform keeps (0 on a full refund). */
+	serviceFeeKeptCents: number;
 	/** Order status afterwards. */
 	status: Extract<OrderStatus, 'refunded' | 'completed'>;
 };
 
 /**
- * What a decision means in money. The parts always add up to the price.
- * - Volle Erstattung: everything back, no commission.
- * - Auszahlung: the normal split from the order.
- * - Teilerstattung (amount): that amount back; of the rest, the usual commission and the
- *   remainder to the repairer.
+ * What a decision means in money. The parts always add up to what the customer paid:
+ * refund + payout + commission + kept service fee = price + service fee.
+ * - Volle Erstattung: everything back, service fee included (business plan), no commission.
+ * - Auszahlung: the normal split from the order; the platform keeps the service fee.
+ * - Teilerstattung (amount): that amount of the price back; of the rest, the usual commission
+ *   and the remainder to the repairer. The service fee is only refunded on a full refund, so the
+ *   platform keeps it here (open question for the business plan, which doesn't say).
  * - Halbe-halbe: Teilerstattung of half the price (rounded down to the cent).
  * Throws on an amount that isn't between 1 cent and the price minus 1 cent.
  */
 export function settleDispute(
-	o: { priceCents: number; payoutCents: number; commissionCents: number; commissionRateBp: number },
+	o: {
+		priceCents: number;
+		payoutCents: number;
+		commissionCents: number;
+		commissionRateBp: number;
+		serviceFeeCents: number;
+	},
 	decision: DisputeDecision,
 	partialRefundCents?: number | null
 ): Settlement {
 	if (decision === 'full_refund') {
-		return { refundCents: o.priceCents, payoutCents: 0, commissionCents: 0, status: 'refunded' };
+		return {
+			refundCents: o.priceCents + o.serviceFeeCents,
+			payoutCents: 0,
+			commissionCents: 0,
+			serviceFeeKeptCents: 0,
+			status: 'refunded'
+		};
 	}
 	if (decision === 'payout') {
 		return {
 			refundCents: 0,
 			payoutCents: o.payoutCents,
 			commissionCents: o.commissionCents,
+			serviceFeeKeptCents: o.serviceFeeCents,
 			status: 'completed'
 		};
 	}
@@ -100,6 +117,7 @@ export function settleDispute(
 		refundCents: refund,
 		payoutCents: rest - commission,
 		commissionCents: commission,
+		serviceFeeKeptCents: o.serviceFeeCents,
 		status: 'completed'
 	};
 }

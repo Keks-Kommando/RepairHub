@@ -78,7 +78,8 @@ export const actions: Actions = {
 		const formData = await event.request.formData();
 		const raw = {
 			addendum: formData.get('addendum')?.toString() ?? '',
-			photos: formData.getAll('photos').map(String)
+			photos: formData.getAll('photos').map(String),
+			photoSizes: formData.getAll('photoSizes').map(String)
 		};
 		const parsed = requestAdditionSchema.safeParse(raw);
 		if (!parsed.success) {

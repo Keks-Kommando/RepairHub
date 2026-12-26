@@ -15,6 +15,7 @@
 	);
 	const usesRadius = $derived(r.handoverModes.some((m) => m === 'dropoff' || m === 'onsite'));
 	import ReportButton from '#lib/components/ReportButton.svelte';
+	import { formatCents } from '#lib/money.ts';
 </script>
 
 <svelte:head><title>{r.name} – Reparateur – RepairHub</title></svelte:head>
@@ -69,7 +70,7 @@
 		</dl>
 	</section>
 
-	<!-- Two columns: the main column is where service listings (#33) will go, under "Über mich". -->
+	<!-- Two columns: "Über mich", the service listings (#33) and reviews; facts on the side. -->
 	<div class="grid gap-8 lg:grid-cols-[1fr_18rem]">
 		<div class="space-y-8">
 			<section>
@@ -82,11 +83,59 @@
 			</section>
 
 			<section>
+				<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+					<h2 class="text-lg font-semibold">Leistungen ({data.listings.length})</h2>
+					{#if data.isOwn}
+						<a
+							href="/profil/meine-leistungen"
+							class="text-sm font-medium text-emerald-400 hover:underline">Leistungen verwalten</a
+						>
+					{/if}
+				</div>
+				{#if data.listings.length}
+					<ul class="grid gap-3 sm:grid-cols-2" data-testid="repairer-listings">
+						{#each data.listings as l (l.id)}
+							<li>
+								<a
+									href="/leistungen/{l.id}"
+									class="flex h-full items-center gap-3 rounded-xl bg-surface p-3 hover:bg-raised"
+								>
+									<div class="size-16 shrink-0 overflow-hidden rounded-md bg-raised">
+										{#if l.coverUrl}
+											<img
+												src={l.coverThumbUrl ?? l.coverUrl}
+												alt=""
+												class="size-full object-cover"
+												loading="lazy"
+											/>
+										{/if}
+									</div>
+									<div class="min-w-0">
+										<div class="font-medium">{l.title}</div>
+										<div class="text-sm text-neutral-300">
+											{l.categoryName} ·
+											{l.priceFromCents
+												? `ab ${formatCents(l.priceFromCents)}`
+												: 'Preis auf Anfrage'}
+										</div>
+									</div>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="text-neutral-400">Noch keine Leistungen angelegt.</p>
+				{/if}
+			</section>
+
+			<section>
 				<h2 class="mb-3 text-lg font-semibold">
 					Bewertungen als Reparateur ({data.reviews.length})
 				</h2>
 				{#if form?.message}
-					<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+					<p class="mb-3 rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">
+						{form.message}
+					</p>
 				{/if}
 				<ReviewList reviews={data.reviews} isAdmin={data.isAdmin} />
 			</section>

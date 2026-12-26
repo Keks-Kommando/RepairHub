@@ -155,6 +155,55 @@
       "when": 1797391270566,
       "tag": "0021_verification_required",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798049425482,
+      "tag": "0022_service_listings",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798083992428,
+      "tag": "0023_service_fee",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798094584172,
+      "tag": "0024_perf_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798097105043,
+      "tag": "0025_image_thumbs",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798098902749,
+      "tag": "0026_photo_dimensions",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798101258491,
+      "tag": "0027_listing_photo_dimensions",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798108503107,
+      "tag": "0028_saved_hidden_requests",
+      "breakpoints": true
     }
   ]
 }

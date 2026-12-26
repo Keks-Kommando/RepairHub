@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import CardsThree from 'phosphor-svelte/lib/CardsThree';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import { page } from '$app/state';
 	import RequestCard from '#lib/components/RequestCard.svelte';
@@ -29,6 +30,21 @@
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
 	<h1 class="text-3xl font-semibold tracking-tight">Reparaturanfragen</h1>
+	<div class="ml-auto flex items-center gap-3 text-sm">
+		<!-- Swipe through the same search, one card at a time (#62). -->
+		<a
+			href="/anfragen/swipe{page.url.search}"
+			class="inline-flex tap items-center gap-1 rounded-md bg-raised px-3 py-1.5 font-semibold hover:bg-edge"
+		>
+			<CardsThree size={16} weight="duotone" class="text-emerald-400" />
+			Durchswipen
+		</a>
+		{#if page.data.user}
+			<a href="/anfragen/merkliste" class="tap font-medium text-neutral-300 hover:text-neutral-100"
+				>Merkliste</a
+			>
+		{/if}
+	</div>
 	<nav class="flex rounded-lg bg-surface p-1 text-sm" aria-label="Ansicht">
 		{#each [['liste', 'Liste'], ['karte', 'Karte']] as const as [view, label] (view)}
 			<a
@@ -49,13 +65,19 @@
 	{#if data.view === 'karte'}<input type="hidden" name="ansicht" value="karte" />{/if}
 	<div class="flex flex-wrap gap-2">
 		<input
+			aria-label="Anfragen durchsuchen"
 			type="search"
 			name="q"
 			value={data.filters.q}
 			placeholder="Suchen, z. B. Display, Reißverschluss …"
 			class="min-w-0 flex-1 rounded-md border-edge"
 		/>
-		<select name="kategorie" value={data.filters.categorySlug} class="rounded-md border-edge">
+		<select
+			name="kategorie"
+			value={data.filters.categorySlug}
+			aria-label="Kategorie"
+			class="rounded-md border-edge"
+		>
 			<option value="">Alle Kategorien</option>
 			{#each data.categories as cat (cat.id)}
 				<option value={cat.slug}>{cat.name}</option>
@@ -161,10 +183,10 @@
 		</button>
 	</div>
 	{#if data.filterError}
-		<p class="text-sm text-red-400">{data.filterError}</p>
+		<p class="text-sm text-red-400" role="alert">{data.filterError}</p>
 	{/if}
 	{#if data.locationError}
-		<p class="text-sm text-red-400">{data.locationError}</p>
+		<p class="text-sm text-red-400" role="alert">{data.locationError}</p>
 	{:else if data.origin}
 		<p class="text-xs text-neutral-400">
 			Entfernungen ab {data.origin.plz}
@@ -178,7 +200,7 @@
 
 {#if data.view === 'karte'}
 	<RequestMap requests={data.requests} origin={data.origin} radiusKm={data.filters.radiusKm} />
-	<p class="mt-2 text-sm text-neutral-400">
+	<p class="mt-2 text-sm text-neutral-400" role="status">
 		{data.requests.length === 0
 			? 'Keine passenden Anfragen gefunden.'
 			: `${data.requests.length} ${data.requests.length === 1 ? 'Anfrage' : 'Anfragen'}`}
@@ -188,6 +210,11 @@
 		· Positionen sind ungefähr (Mitte der PLZ).
 	</p>
 {:else if data.requests.length}
+	<h2 class="sr-only">Ergebnisse</h2>
+	<p class="sr-only" role="status">
+		{data.requests.length}
+		{data.requests.length === 1 ? 'Anfrage' : 'Anfragen'} gefunden
+	</p>
 	<div class="grid gap-3 sm:grid-cols-2">
 		{#each data.requests as request (request.id)}
 			<RequestCard {request} />

@@ -125,7 +125,7 @@
 						class="mt-1 w-full rounded-md border-edge text-sm"></textarea>
 				</label>
 				{#if problem}
-					<p class="text-sm text-red-400">{problem}</p>
+					<p class="text-sm text-red-400" role="alert">{problem}</p>
 				{/if}
 				<div class="flex justify-end gap-2">
 					<button

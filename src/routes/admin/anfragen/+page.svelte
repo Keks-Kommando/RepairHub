@@ -12,6 +12,7 @@
 
 <form method="get" class="mt-4 flex flex-wrap items-center gap-2" data-sveltekit-reset="false">
 	<input
+		aria-label="Titel oder Name suchen"
 		type="search"
 		name="q"
 		value={data.q}

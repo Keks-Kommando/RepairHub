@@ -17,7 +17,9 @@ export default defineConfig({
 		locale: 'de-DE',
 		timezoneId: 'Europe/Berlin',
 		trace: 'retain-on-failure',
-		screenshot: 'only-on-failure'
+		screenshot: 'only-on-failure',
+		// #60: the PWA service worker must not cache or intercept anything during the flows.
+		serviceWorkers: 'block'
 	},
 	projects: [
 		{
@@ -26,10 +28,10 @@ export default defineConfig({
 			use: { ...devices['Desktop Chrome'] }
 		},
 		{
-			// Flows 1–3 once more on a phone-sized screen (Chromium with iPhone metrics), plus the
-			// sideways-scroll guard for every logged-in page (#59).
+			// Flows 1–5 once more on a phone-sized screen (Chromium with iPhone metrics), plus the
+			// sideways-scroll guard for every logged-in page (#59), and swiping (#62).
 			name: 'mobile',
-			testMatch: /(marketplace|layout)\.spec\.ts/,
+			testMatch: /(marketplace|layout|swipe)\.spec\.ts/,
 			use: { ...devices['iPhone 13'], browserName: 'chromium' }
 		}
 	],

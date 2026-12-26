@@ -12,5 +12,7 @@
 		"drizzle.config.ts",
 		"playwright.config.ts",
 		"e2e/**/*.ts"
-	]
+	],
+	// The service worker has its own tsconfig (WebWorker types instead of DOM).
+	"exclude": ["src/service-worker"]
 }

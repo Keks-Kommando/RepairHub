@@ -87,9 +87,11 @@
 	{/if}
 
 	{#if form && 'done' in form}
-		<p class="rounded-md bg-emerald-400/10 p-3 text-sm text-emerald-300">{form.done}</p>
+		<p class="rounded-md bg-emerald-400/10 p-3 text-sm text-emerald-300" role="status">
+			{form.done}
+		</p>
 	{:else if form && 'message' in form}
-		<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-300">{form.message}</p>
+		<p class="rounded-md bg-red-400/10 p-3 text-sm text-red-300" role="alert">{form.message}</p>
 	{/if}
 
 	<h2 class="pt-2 text-lg font-semibold">Google-Anmeldung</h2>

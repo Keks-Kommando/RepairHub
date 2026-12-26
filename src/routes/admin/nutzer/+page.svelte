@@ -21,6 +21,7 @@
 
 <form method="get" class="mt-4 flex gap-2" data-sveltekit-reset="false">
 	<input
+		aria-label="Name oder E-Mail suchen"
 		type="search"
 		name="q"
 		value={data.q}
@@ -35,7 +36,7 @@
 </form>
 
 {#if form?.message}
-	<p class="mt-4 rounded-md bg-red-400/10 p-3 text-sm text-red-400">{form.message}</p>
+	<p class="mt-4 rounded-md bg-red-400/10 p-3 text-sm text-red-400" role="alert">{form.message}</p>
 {/if}
 
 <p class="mt-4 text-sm text-neutral-400">

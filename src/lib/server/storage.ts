@@ -4,7 +4,11 @@
 // Chat images (#40) are private: they sit in a private bucket and are only handed out as
 // short-lived signed URLs to the two participants and admins (/api/chat-images/[id]).
 import { CHAT_BUCKET, SUPABASE_SECRET_KEY, SUPABASE_URL, STORAGE_BUCKET } from '$app/env/private';
+import { inArray } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { listingImage, requestImage } from '#lib/server/db/schema.ts';
 import { DomainError } from '#lib/server/errors.ts';
+import { thumbPathOf, withThumbPaths } from '#lib/photo-paths.ts';
 export { MAX_PHOTOS as MAX_REQUEST_PHOTOS } from '#lib/schemas/request.ts';
 
 /** Same limit as the bucket (scripts/setup-storage.js). Photos are ~200–500 KB after shrinking. */
@@ -43,6 +47,11 @@ export function photoUrl(path: string): string {
 	return `${SUPABASE_URL ?? ''}/storage/v1/object/public/${STORAGE_BUCKET}/${encodePath(path)}`;
 }
 
+/** The small copy for cards when the photo has one, else the original (older photos). */
+export function thumbUrl(path: string, hasThumb: boolean): string {
+	return photoUrl(hasThumb ? thumbPathOf(path) : path);
+}
+
 /** Signed URLs the browser can PUT one image each to, valid for 2 hours. */
 async function createUploads(bucket: string, paths: string[]) {
 	const { base, headers } = config();
@@ -59,11 +68,26 @@ async function createUploads(bucket: string, paths: string[]) {
 	);
 }
 
-export function createPhotoUploads(userId: string, types: PhotoType[]) {
-	return createUploads(
-		STORAGE_BUCKET,
-		types.map((type) => `${userId}/${crypto.randomUUID()}.${photoTypes[type]}`)
-	);
+/** Upload URLs for new photos, each with a second one for its thumbnail (`…_thumb.<ext>`). */
+export async function createPhotoUploads(userId: string, types: PhotoType[]) {
+	const paths = types.map((type) => `${userId}/${crypto.randomUUID()}.${photoTypes[type]}`);
+	const signed = await createUploads(STORAGE_BUCKET, withThumbPaths(paths));
+	return paths.map((path, i) => ({
+		path,
+		uploadUrl: signed[2 * i].uploadUrl,
+		thumbUploadUrl: signed[2 * i + 1].uploadUrl
+	}));
+}
+
+/** Server-side upload of a WebP file to `path` (demo data, #61): signed upload URL, then PUT. */
+export async function uploadPhoto(path: string, bytes: Uint8Array) {
+	const [{ uploadUrl }] = await createUploads(STORAGE_BUCKET, [path]);
+	const res = await fetch(uploadUrl, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'image/webp' },
+		body: new Uint8Array(bytes)
+	});
+	if (!res.ok) throw new Error(`Storage upload failed: ${res.status} ${await res.text()}`);
 }
 
 /**
@@ -89,9 +113,58 @@ async function verifyImage(bucket: string, path: string): Promise<boolean> {
 	return isType && total <= PHOTO_MAX_BYTES;
 }
 
-/** Best effort: a leftover file only costs storage, so failures are logged, not thrown. */
+export const PHOTO_IN_USE = 'Ein Foto gehört schon zu einer anderen Anfrage oder Leistung.';
+
+/**
+ * Of these photo paths, the ones a request or a listing already uses. Both tables share the
+ * bucket, and each row's file is deleted when the row goes, so one file may only have one row.
+ */
+export async function photosInUse(paths: string[]): Promise<Set<string>> {
+	if (!paths.length) return new Set();
+	const rows = await db
+		.select({ path: requestImage.storagePath })
+		.from(requestImage)
+		.where(inArray(requestImage.storagePath, paths))
+		.union(
+			db
+				.select({ path: listingImage.storagePath })
+				.from(listingImage)
+				.where(inArray(listingImage.storagePath, paths))
+		);
+	return new Set(rows.map((r) => r.path));
+}
+
+/**
+ * Checks photos the user just uploaded: own upload folder, not used by any request or listing
+ * yet (else removing it from one would delete the other's file), and the file is a real WebP
+ * image. Photos already attached (to the request or listing) (`known`) are not checked again.
+ * Returns the new photos whose thumbnail arrived too (a missing one is fine: cards then load
+ * the original).
+ */
+export async function verifyNewPhotos(
+	userId: string,
+	paths: string[],
+	known = new Set<string>()
+): Promise<Set<string>> {
+	const fresh = paths.filter((p) => !known.has(p));
+	if (fresh.some((p) => !isOwnPhotoPath(p, userId))) throw new DomainError('Ungültiges Foto.');
+	if ((await photosInUse(fresh)).size) throw new DomainError(PHOTO_IN_USE);
+	const [ok, thumbs] = await Promise.all([
+		Promise.all(fresh.map(verifyPhoto)),
+		Promise.all(fresh.map((p) => verifyPhoto(thumbPathOf(p))))
+	]);
+	if (ok.includes(false)) {
+		throw new DomainError('Ein Foto ist nicht angekommen. Bitte entferne es und lade es neu hoch.');
+	}
+	return new Set(fresh.filter((_, i) => thumbs[i]));
+}
+
+/**
+ * Best effort: a leftover file only costs storage, so failures are logged, not thrown.
+ * Takes the photos' own paths and removes their thumbnails along with them.
+ */
 export function deletePhotos(paths: string[]) {
-	return deleteFiles(STORAGE_BUCKET, paths);
+	return deleteFiles(STORAGE_BUCKET, withThumbPaths(paths));
 }
 
 async function deleteFiles(bucket: string, paths: string[]) {

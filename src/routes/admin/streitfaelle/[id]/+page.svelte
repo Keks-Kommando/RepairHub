@@ -126,6 +126,9 @@
 												src="/api/chat-images/{imageId}"
 												alt="Bild aus dem Chat"
 												loading="lazy"
+												decoding="async"
+												width="96"
+												height="96"
 												class="size-24 rounded-md object-cover"
 											/>
 										</a>
@@ -144,9 +147,19 @@
 			<h2 class="mb-3 text-lg font-semibold">Geld</h2>
 			<dl class="space-y-1">
 				<div class="flex justify-between">
-					<dt>Bezahlt</dt>
+					<dt>Reparaturpreis</dt>
 					<dd>{formatCents(o.priceCents)}</dd>
 				</div>
+				{#if o.serviceFeeCents > 0}
+					<div class="flex justify-between text-neutral-400">
+						<dt>Servicegebühr</dt>
+						<dd>{formatCents(o.serviceFeeCents)}</dd>
+					</div>
+					<div class="flex justify-between font-semibold">
+						<dt>Bezahlt</dt>
+						<dd>{formatCents(o.priceCents + o.serviceFeeCents)}</dd>
+					</div>
+				{/if}
 				<div class="flex justify-between text-neutral-400">
 					<dt>Provision ({o.commissionRateBp / 100} %)</dt>
 					<dd>{formatCents(o.commissionCents)}</dd>
@@ -244,7 +257,7 @@
 							{disputeDecisionLabels[option]}
 						</label>
 					{/each}
-					{#if errors.decision}<p class="text-red-400">{errors.decision}</p>{/if}
+					{#if errors.decision}<p class="text-red-400" role="alert">{errors.decision}</p>{/if}
 				</fieldset>
 				{#if decision === 'partial_refund'}
 					<label class="block">
@@ -256,7 +269,7 @@
 							bind:value={refund}
 							class="mt-1 w-full rounded-md border-edge"
 						/>
-						{#if errors.refund}<p class="mt-1 text-red-400">{errors.refund}</p>{/if}
+						{#if errors.refund}<p class="mt-1 text-red-400" role="alert">{errors.refund}</p>{/if}
 					</label>
 				{/if}
 				{#if typeof preview === 'string'}
@@ -275,6 +288,12 @@
 							<dt>Provision</dt>
 							<dd>{formatCents(preview.commissionCents)}</dd>
 						</div>
+						{#if o.serviceFeeCents > 0}
+							<div class="flex justify-between text-neutral-400">
+								<dt>Servicegebühr bleibt</dt>
+								<dd>{formatCents(preview.serviceFeeKeptCents)}</dd>
+							</div>
+						{/if}
 					</dl>
 				{/if}
 				<label class="block">
@@ -286,7 +305,7 @@
 						minlength="10"
 						maxlength={DISPUTE_TEXT_MAX}
 						class="mt-1 w-full rounded-md border-edge"></textarea>
-					{#if errors.note}<p class="mt-1 text-red-400">{errors.note}</p>{/if}
+					{#if errors.note}<p class="mt-1 text-red-400" role="alert">{errors.note}</p>{/if}
 				</label>
 				<button
 					class="w-full rounded-md bg-emerald-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-emerald-300"

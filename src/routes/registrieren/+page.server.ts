@@ -25,7 +25,8 @@ export const actions: Actions = {
 		const values = { name: String(formData.name ?? ''), email: String(formData.email ?? '') };
 
 		if (!parsed.success) {
-			return fail(400, { ...values, message: parsed.error.issues[0].message });
+			const issue = parsed.error.issues[0];
+			return fail(400, { ...values, field: String(issue.path[0] ?? ''), message: issue.message });
 		}
 
 		try {
@@ -38,7 +39,8 @@ export const actions: Actions = {
 					error.body?.code === 'USER_ALREADY_EXISTS'
 						? 'Mit dieser E-Mail gibt es bereits ein Konto.'
 						: 'Registrierung fehlgeschlagen.';
-				return fail(400, { ...values, message });
+				const field = error.body?.code === 'USER_ALREADY_EXISTS' ? 'email' : '';
+				return fail(400, { ...values, field, message });
 			}
 			return fail(500, {
 				...values,

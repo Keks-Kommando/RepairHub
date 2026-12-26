@@ -53,6 +53,12 @@
 				</dd>
 			</div>
 			<div class="flex justify-between gap-4">
+				<dt class="text-neutral-400">Servicegebühr / Kunde zahlt</dt>
+				<dd class="tabular-nums">
+					{formatCents(o.serviceFeeCents)} / {formatCents(o.priceCents + o.serviceFeeCents)}
+				</dd>
+			</div>
+			<div class="flex justify-between gap-4">
 				<dt class="text-neutral-400">Stripe</dt>
 				<dd>
 					{#if !data.stripe.paid}ohne Stripe-Zahlung{:else}
@@ -71,7 +77,12 @@
 			Setzt den Status ohne die normalen Regeln. Die Anfrage wird passend geöffnet oder vergeben.
 		</p>
 		<form method="post" action="?/force" use:enhance class="mt-4 space-y-3">
-			<select name="status" value={o.status} class="w-full max-w-xs rounded-md border-edge">
+			<select
+				name="status"
+				value={o.status}
+				aria-label="Neuer Status"
+				class="w-full max-w-xs rounded-md border-edge"
+			>
 				{#each Object.entries(orderStatusLabels) as [value, label] (value)}
 					<option {value}>{label}</option>
 				{/each}

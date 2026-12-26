@@ -29,7 +29,7 @@
 			Angemeldet kannst du über den Hinweis oben einen neuen anfordern.
 		</p>
 		{#if form && 'resent' in form}
-			<p class="mt-3 text-sm text-emerald-300">{form.resent}</p>
+			<p class="mt-3 text-sm text-emerald-300" role="status">{form.resent}</p>
 		{/if}
 	{/if}
 </div>

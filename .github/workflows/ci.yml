@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# Read-only token: the workflow needs no repository secret and writes nothing back.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -12,6 +16,22 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Local Postgres for the DB unit tests (*.db.spec.ts, src/test/db-global-setup.ts).
+    services:
+      db:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: repairhub
+          POSTGRES_PASSWORD: repairhub
+          POSTGRES_DB: repairhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U repairhub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
