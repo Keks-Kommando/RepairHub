@@ -22,6 +22,7 @@ import {
 	type CheckoutSession
 } from '#lib/server/payments.ts';
 import { stripeEnabled } from '#lib/server/stripe.ts';
+import { paymentsActive } from '#lib/server/settings.ts';
 import { needsReviewSql } from '#lib/server/reviews.ts';
 import {
 	commissionCents,
@@ -421,6 +422,7 @@ async function cancelInTx(tx: Tx, orderId: string, actorId: string | null, reaso
 /**
  * Link to Stripe Checkout for an order that waits for payment (#46). Reuses the open Checkout
  * page if there is one, otherwise opens a new one. Returns null if the order is paid already.
+ * While the super admin has payments switched off, the order is marked paid without Stripe.
  */
 export async function startPayment(
 	orderId: string,
@@ -435,13 +437,34 @@ export async function startPayment(
 	if (!row) throw new DomainError('Auftrag nicht gefunden.');
 	if (row.order.status !== 'awaiting_payment') return null;
 
-	if (row.order.stripeCheckoutSessionId) {
+	const active = await paymentsActive();
+	if (row.order.stripeCheckoutSessionId && stripeEnabled) {
 		const existing = await retrieveCheckoutSession(row.order.stripeCheckoutSessionId);
-		if (existing.status === 'open' && existing.url) return existing.url;
 		if (existing.status === 'complete') {
 			await applyCheckoutSession(existing);
 			return null;
 		}
+		if (existing.status === 'open') {
+			if (active && existing.url) return existing.url;
+			// Switched off: close the page, so nobody can still pay real money for this order.
+			// A payment that slips through anyway is refunded by the webhook (order no longer waits).
+			if (!active) await expireCheckoutSession(existing.id);
+		}
+	}
+
+	if (!active) {
+		await db.transaction((tx) =>
+			transition(tx, {
+				orderId,
+				actorId: customer.id,
+				party: 'customer',
+				from: ['awaiting_payment'],
+				to: 'paid',
+				set: { paidAt: new Date() },
+				note: 'Zahlung übersprungen (Zahlungen sind vom Admin ausgeschaltet, es floss kein Geld)'
+			})
+		);
+		return null;
 	}
 
 	const session = await createCheckoutSession({

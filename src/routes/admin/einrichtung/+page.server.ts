@@ -11,6 +11,8 @@ import {
 } from '#lib/server/mail.ts';
 import { logAction, requireSuperAdmin, superAction } from '#lib/server/superadmin.ts';
 import { google, googleRedirectUris } from '#lib/server/app-origin.ts';
+import { stripeEnabled } from '#lib/server/stripe.ts';
+import { paymentsSwitchedOff, setPaymentsOff } from '#lib/server/settings.ts';
 
 export const load: PageServerLoad = async (event) => {
 	requireSuperAdmin(event);
@@ -20,11 +22,26 @@ export const load: PageServerLoad = async (event) => {
 		sender: mailSender,
 		origin: mailOrigin,
 		outbox: await listOutbox(50),
-		google: { ...google, redirectUris: googleRedirectUris() }
+		google: { ...google, redirectUris: googleRedirectUris() },
+		payments: { stripeEnabled, off: await paymentsSwitchedOff() }
 	};
 };
 
 export const actions: Actions = {
+	/** Switches Stripe Checkout off (orders count as paid, no money moves) or back on. */
+	payments: (event) =>
+		superAction(event, async (actor, form) => {
+			const off = form.get('off') === 'true';
+			await setPaymentsOff(off, actor.id);
+			await logAction(
+				actor.id,
+				off ? 'Zahlungen ausgeschaltet' : 'Zahlungen eingeschaltet',
+				'Stripe'
+			);
+			return off
+				? 'Zahlungen sind aus: „Jetzt bezahlen“ überspringt Stripe, es wird nichts abgebucht.'
+				: 'Zahlungen sind wieder an: Kunden zahlen über Stripe.';
+		}),
 	/** Sends a test email to the super admin's own address. Only once sending is set up. */
 	test: (event) =>
 		superAction(event, async (actor) => {

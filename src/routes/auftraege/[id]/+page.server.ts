@@ -15,6 +15,7 @@ import {
 } from '#lib/server/orders.ts';
 import { DomainError, failOnDomainError } from '#lib/server/errors.ts';
 import { STRIPE_CHECKOUT } from '#lib/server/payments.ts';
+import { paymentsActive } from '#lib/server/settings.ts';
 import { createReview, getOrderReviews } from '#lib/server/reviews.ts';
 import { fieldErrors } from '#lib/schemas/form.ts';
 import { reviewSchema } from '#lib/schemas/review.ts';
@@ -90,6 +91,8 @@ export const load: PageServerLoad = async (event) => {
 			payoutHeld:
 				o.status === 'completed' && Boolean(o.stripePaymentIntentId) && !o.stripeTransferId
 		},
+		// Payments switched off by the super admin: the pay button skips Stripe (demo mode).
+		paymentsSkipped: o.status === 'awaiting_payment' && !(await paymentsActive()),
 		paymentNotice: event.url.searchParams.get('zahlung'),
 		reviews,
 		addressCards,

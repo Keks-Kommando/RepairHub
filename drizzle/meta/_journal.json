@@ -204,6 +204,13 @@
       "when": 1798108503107,
       "tag": "0028_saved_hidden_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798288139666,
+      "tag": "0029_app_setting",
+      "breakpoints": true
     }
   ]
 }

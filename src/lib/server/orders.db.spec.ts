@@ -24,6 +24,7 @@ import {
 	startPayment
 } from '#lib/server/orders.ts';
 import { stripeFake, transferPayout } from '../../test/fake-payments.ts';
+import { setPaymentsOff } from '#lib/server/settings.ts';
 import {
 	createOrder,
 	createQuote,
@@ -464,6 +465,36 @@ describeDb('startPayment', () => {
 	it('is only for the order’s customer', async () => {
 		const { order: o, repairer } = await createOrder('awaiting_payment');
 		await expect(startPayment(o.id, repairer, origin)).rejects.toThrow('Auftrag nicht gefunden.');
+	});
+
+	it('marks the order paid without Stripe while payments are switched off', async () => {
+		const { order: o, customer } = await createOrder('awaiting_payment');
+		await setPaymentsOff(true, customer.id);
+		expect(await startPayment(o.id, customer, origin)).toBeNull();
+		const after = await getOrder(o.id);
+		expect(after).toMatchObject({ status: 'paid', stripePaymentIntentId: null });
+		expect(after.paidAt).not.toBeNull();
+		expect(stripeFake.sessions.size).toBe(0);
+		const events = await eventsOf(o.id);
+		expect(events.at(-1)).toMatchObject({ toStatus: 'paid', actorId: customer.id });
+	});
+
+	it('closes an open Checkout page when payments get switched off', async () => {
+		const { order: o, customer } = await createOrder('awaiting_payment');
+		await startPayment(o.id, customer, origin);
+		const [open] = stripeFake.sessions.keys();
+		await setPaymentsOff(true, customer.id);
+		expect(await startPayment(o.id, customer, origin)).toBeNull();
+		expect(stripeFake.sessions.get(open)?.status).toBe('expired');
+		expect((await getOrder(o.id)).status).toBe('paid');
+	});
+
+	it('uses Stripe again once payments are switched back on', async () => {
+		const { order: o, customer } = await createOrder('awaiting_payment');
+		await setPaymentsOff(true, customer.id);
+		await setPaymentsOff(false, customer.id);
+		expect(await startPayment(o.id, customer, origin)).toMatch(/^https:/);
+		expect((await getOrder(o.id)).status).toBe('awaiting_payment');
 	});
 });
 

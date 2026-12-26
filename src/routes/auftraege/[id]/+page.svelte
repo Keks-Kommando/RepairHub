@@ -337,6 +337,12 @@
 								Jetzt bezahlen
 							</button>
 						</form>
+						{#if data.paymentsSkipped}
+							<p class="mt-3 text-xs text-amber-300">
+								Testbetrieb: Zahlungen sind gerade ausgeschaltet. Der Auftrag gilt als bezahlt, es
+								wird nichts abgebucht.
+							</p>
+						{/if}
 						<p class="mt-3 text-xs text-neutral-400">
 							Es gelten die <a href="/agb" class="text-emerald-400 underline underline-offset-2"
 								>AGB</a
