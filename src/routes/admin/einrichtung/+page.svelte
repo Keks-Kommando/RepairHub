@@ -40,6 +40,45 @@
 		Dienste, die einen Schlüssel brauchen. Ohne sie läuft RepairHub weiter, nur ohne diese Funktion.
 	</p>
 
+	<h2 class="pt-2 text-lg font-semibold">Zahlungen</h2>
+
+	<section
+		class="flex flex-wrap items-center gap-4 rounded-xl bg-surface p-6 {data.payments.off
+			? 'ring-1 ring-amber-400/40'
+			: ''}"
+	>
+		{#if data.payments.off}
+			<Warning size={28} weight="duotone" class="shrink-0 text-amber-300" />
+		{:else}
+			<CheckCircle size={28} weight="duotone" class="shrink-0 text-emerald-400" />
+		{/if}
+		<div class="flex-1 text-sm">
+			<p class="font-semibold">
+				{data.payments.off ? 'Zahlungen sind ausgeschaltet' : 'Zahlungen sind eingeschaltet'}
+			</p>
+			<p class="text-neutral-400">
+				{#if data.payments.off}
+					„Jetzt bezahlen“ überspringt Stripe: der Auftrag gilt sofort als bezahlt, es wird nichts
+					abgebucht, erstattet oder ausgezahlt. Gut für Vorführungen.
+				{:else if data.payments.stripeEnabled}
+					Kunden zahlen über Stripe Checkout.
+				{:else}
+					Stripe ist auf diesem Server nicht eingerichtet, Zahlungen werden ohnehin übersprungen.
+				{/if}
+			</p>
+		</div>
+		<form method="post" action="?/payments" use:enhance>
+			<input type="hidden" name="off" value={data.payments.off ? 'false' : 'true'} />
+			<button
+				class={data.payments.off
+					? 'rounded-md bg-emerald-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-emerald-300'
+					: 'rounded-md bg-amber-400 px-3 py-2 font-semibold text-neutral-950 hover:bg-amber-300'}
+			>
+				{data.payments.off ? 'Zahlungen einschalten' : 'Zahlungen ausschalten'}
+			</button>
+		</form>
+	</section>
+
 	<h2 class="pt-2 text-lg font-semibold">E-Mail-Versand</h2>
 
 	{#if data.configured}

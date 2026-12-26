@@ -519,6 +519,15 @@ export const repairerProfile = pgTable('repairer_profile', {
 	...timestamps
 });
 
+// Switches the super admin flips at runtime (Admin → Einrichtung), one row per key. A missing row
+// means the default, so a fresh database needs no seed.
+export const appSetting = pgTable('app_setting', {
+	key: text('key').primaryKey(),
+	value: jsonb('value').notNull(),
+	updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+});
+
 // Every Stripe webhook event we handled, so a repeated delivery is skipped (Technical.md 8.2).
 export const stripeEvent = pgTable('stripe_event', {
 	id: text('id').primaryKey(),
