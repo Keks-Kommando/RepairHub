@@ -9,6 +9,7 @@ import {
 	order,
 	quote,
 	repairRequest,
+	serviceListing,
 	session,
 	user
 } from '#lib/server/db/schema.ts';
@@ -271,6 +272,10 @@ export async function listCategoriesForAdmin() {
 			requests:
 				sql<number>`(select count(*) from ${repairRequest} r where r.category_id = category.id)`.mapWith(
 					Number
+				),
+			listings:
+				sql<number>`(select count(*) from ${serviceListing} l where l.category_id = category.id)`.mapWith(
+					Number
 				)
 		})
 		.from(category)
@@ -361,17 +366,23 @@ export async function createCategory(parentId: string | null, name: string) {
 	throw new DomainError('Für diesen Namen konnte keine eindeutige Adresse erzeugt werden.');
 }
 
-/** Only unused categories can be deleted (requests reference them), e.g. to fix a typo. */
+/** Only unused categories can be deleted (requests and listings reference them), e.g. to fix a typo. */
 export async function deleteCategory(id: string) {
 	await db.transaction(async (tx) => {
-		const [[children], [requests]] = await Promise.all([
+		const [[children], [requests], [listings]] = await Promise.all([
 			tx.select({ n: count() }).from(category).where(eq(category.parentId, id)),
-			tx.select({ n: count() }).from(repairRequest).where(eq(repairRequest.categoryId, id))
+			tx.select({ n: count() }).from(repairRequest).where(eq(repairRequest.categoryId, id)),
+			tx.select({ n: count() }).from(serviceListing).where(eq(serviceListing.categoryId, id))
 		]);
 		if (children.n) throw new DomainError('Lösche zuerst die Unterkategorien.');
 		if (requests.n) {
 			throw new DomainError(
 				'Die Kategorie wird von Anfragen verwendet und kann nur umbenannt werden.'
+			);
+		}
+		if (listings.n) {
+			throw new DomainError(
+				'Die Kategorie wird von Leistungen verwendet und kann nur umbenannt werden.'
 			);
 		}
 		await tx.delete(category).where(eq(category.id, id));

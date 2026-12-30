@@ -381,6 +381,28 @@ export async function anonymiseInTx(tx: Tx, userId: string) {
 	// Chats on their deleted requests go too; other chats stay (anonymised, shared data).
 	let chatPaths = await chatImagePathsWhere(tx, inArray(conversation.requestId, deletable));
 	await tx.delete(repairRequest).where(and(eq(repairRequest.customerId, userId), withoutOrder));
+	// Requests kept for a (cancelled) order must not stay listed: nobody is there to answer.
+	const closed = await tx
+		.update(repairRequest)
+		.set({ status: 'closed' })
+		.where(
+			and(eq(repairRequest.customerId, userId), inArray(repairRequest.status, ['open', 'expired']))
+		)
+		.returning({ id: repairRequest.id });
+	if (closed.length) {
+		await tx
+			.update(quote)
+			.set({ status: 'rejected' })
+			.where(
+				and(
+					inArray(
+						quote.requestId,
+						closed.map((r) => r.id)
+					),
+					eq(quote.status, 'pending')
+				)
+			);
+	}
 	await tx
 		.delete(quote)
 		.where(
@@ -571,11 +593,19 @@ export type QuoteEdit = {
 };
 
 export async function updateQuoteAsAdmin(quoteId: string, input: QuoteEdit) {
-	const updated = await db
-		.update(quote)
-		.set(input)
-		.where(eq(quote.id, quoteId))
-		.returning({ id: quote.id });
+	let updated: { id: string }[];
+	try {
+		updated = await db
+			.update(quote)
+			.set(input)
+			.where(eq(quote.id, quoteId))
+			.returning({ id: quote.id });
+	} catch (e) {
+		if (isUniqueViolation(e)) {
+			throw new DomainError('Dieser Reparateur hat schon ein anderes offenes Angebot.');
+		}
+		throw e;
+	}
 	if (!updated.length) throw new DomainError('Angebot nicht gefunden.');
 }
 
@@ -775,7 +805,7 @@ export async function forceOrderStatus(
 // Categories
 
 /**
- * Deletes a category that may still be in use. `move`: its requests (and those of its
+ * Deletes a category that may still be in use. `move`: its requests and listings (and those of its
  * subcategories) move to `targetId`, then the category and its subcategories go. `delete`: the
  * requests are deleted with everything attached.
  */
@@ -808,6 +838,10 @@ export async function deleteCategoryWithContent(
 				.where(inArray(repairRequest.categoryId, ids))
 				.returning({ id: repairRequest.id });
 			moved = result.length;
+			await tx
+				.update(serviceListing)
+				.set({ categoryId: targetId })
+				.where(inArray(serviceListing.categoryId, ids));
 			if (children.length) {
 				await tx.delete(category).where(
 					inArray(
@@ -819,6 +853,17 @@ export async function deleteCategoryWithContent(
 			await tx.delete(category).where(eq(category.id, categoryId));
 		});
 	} else {
+		// Listings belong to repairers and aren't part of "delete all requests".
+		const [listing] = await db
+			.select({ id: serviceListing.id })
+			.from(serviceListing)
+			.where(inArray(serviceListing.categoryId, ids))
+			.limit(1);
+		if (listing) {
+			throw new DomainError(
+				'In dieser Kategorie bieten Reparateure Leistungen an. Wähle „Verschieben nach“.'
+			);
+		}
 		deleted = (await deleteRequestsWhere(inArray(repairRequest.categoryId, ids), false)).requests;
 		await db.transaction(async (tx) => {
 			if (children.length) {

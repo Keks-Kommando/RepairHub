@@ -101,11 +101,25 @@
 <div class="grid gap-4 sm:grid-cols-2">
 	<label class="block">
 		<span class="text-sm font-medium">Marke</span>
-		<input name="brand" value={values.brand} class="mt-1 w-full rounded-md border-edge" />
+		<input
+			name="brand"
+			{...aria('brand')}
+			maxlength="80"
+			value={values.brand}
+			class="mt-1 w-full rounded-md border-edge"
+		/>
+		{@render error('brand')}
 	</label>
 	<label class="block">
 		<span class="text-sm font-medium">Modell</span>
-		<input name="model" value={values.model} class="mt-1 w-full rounded-md border-edge" />
+		<input
+			name="model"
+			{...aria('model')}
+			maxlength="80"
+			value={values.model}
+			class="mt-1 w-full rounded-md border-edge"
+		/>
+		{@render error('model')}
 	</label>
 </div>
 

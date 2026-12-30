@@ -56,6 +56,18 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  */
 export async function acceptQuote(customerId: string, quoteId: string): Promise<string> {
 	return db.transaction(async (tx) => {
+		// The request first: two quotes of one request accepted at once would otherwise each hold
+		// their own quote and wait for the other one (deadlock).
+		await tx
+			.select({ id: repairRequest.id })
+			.from(repairRequest)
+			.where(
+				eq(
+					repairRequest.id,
+					tx.select({ id: quote.requestId }).from(quote).where(eq(quote.id, quoteId))
+				)
+			)
+			.for('update');
 		const [row] = await tx
 			.select({ quote, request: repairRequest, repairerBannedAt: user.bannedAt })
 			.from(quote)
@@ -67,11 +79,15 @@ export async function acceptQuote(customerId: string, quoteId: string): Promise<
 		if (!row || row.request.customerId !== customerId) {
 			throw new DomainError('Angebot nicht gefunden.');
 		}
-		if (row.quote.status !== 'pending' || row.quote.validUntil <= new Date()) {
-			throw new DomainError('Dieses Angebot kann nicht mehr angenommen werden.');
-		}
-		if (row.request.status !== 'open') {
+		if (row.request.status === 'assigned') {
 			throw new DomainError('Für diese Anfrage wurde bereits ein Angebot angenommen.');
+		}
+		if (
+			row.request.status !== 'open' ||
+			row.quote.status !== 'pending' ||
+			row.quote.validUntil <= new Date()
+		) {
+			throw new DomainError('Dieses Angebot kann nicht mehr angenommen werden.');
 		}
 		if (row.repairerBannedAt) {
 			throw new DomainError('Dieser Reparateur ist gesperrt. Bitte wähle ein anderes Angebot.');

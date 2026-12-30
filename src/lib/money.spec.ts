@@ -16,6 +16,20 @@ describe('parseEuroToCents', () => {
 		expect(parseEuroToCents('49')).toBe(4900);
 		expect(parseEuroToCents('49,9')).toBe(4990);
 		expect(parseEuroToCents('1.234,50 €')).toBe(123450);
+		expect(parseEuroToCents('1.234')).toBe(123400);
+		expect(parseEuroToCents('1.234.567')).toBe(123456700);
+	});
+
+	it('reads a dot before one or two digits as a decimal point', () => {
+		expect(parseEuroToCents('49.90')).toBe(4990);
+		expect(parseEuroToCents('49.9')).toBe(4990);
+		expect(parseEuroToCents('0.05')).toBe(5);
+	});
+
+	it('rejects misplaced separators instead of guessing', () => {
+		for (const input of ['12.34,50', '1234.567', '1,234.50', '1.23.456', '5.', '.5']) {
+			expect(parseEuroToCents(input), input).toBeNull();
+		}
 	});
 
 	it('rejects invalid input', () => {

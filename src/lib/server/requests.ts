@@ -137,6 +137,8 @@ export async function listOpenRequests(filters: {
 		gt(repairRequest.expiresAt, new Date()),
 		// Requests of banned users are hidden (Technical.md 9), and come back on unban.
 		isNull(user.bannedAt),
+		// Deleting an account closes its requests; this covers ones left open before that did.
+		isNull(user.deletedAt),
 		// Direct requests (#35) never show up in browse, search or the map; see request-visibility.ts.
 		eq(repairRequest.visibility, 'public'),
 		// Hidden by an admin after a report (#52): its detail page 404s, so no list shows it either.
@@ -250,7 +252,7 @@ function swipeableFor(repairerId: string): SQL {
 		ne(repairRequest.customerId, repairerId),
 		sql`not exists (select 1 from ${hiddenRequest} h where h.request_id = ${repairRequest.id} and h.user_id = ${repairerId})`,
 		sql`not exists (select 1 from ${savedRequest} s where s.request_id = ${repairRequest.id} and s.user_id = ${repairerId})`,
-		sql`not exists (select 1 from ${quote} q where q.request_id = ${repairRequest.id} and q.repairer_id = ${repairerId} and q.status in ('pending', 'accepted'))`
+		sql`not exists (select 1 from ${quote} q where q.request_id = ${repairRequest.id} and q.repairer_id = ${repairerId} and (q.status = 'accepted' or (q.status = 'pending' and q.valid_until > now())))`
 	)!;
 }
 
@@ -616,7 +618,14 @@ export async function listOwnRequests(customerId: string) {
 			pendingQuotes: count(quote.id)
 		})
 		.from(repairRequest)
-		.leftJoin(quote, and(eq(quote.requestId, repairRequest.id), eq(quote.status, 'pending')))
+		.leftJoin(
+			quote,
+			and(
+				eq(quote.requestId, repairRequest.id),
+				eq(quote.status, 'pending'),
+				gt(quote.validUntil, new Date())
+			)
+		)
 		.where(eq(repairRequest.customerId, customerId))
 		.groupBy(repairRequest.id)
 		.orderBy(desc(repairRequest.createdAt));

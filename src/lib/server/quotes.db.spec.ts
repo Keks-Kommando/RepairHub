@@ -80,6 +80,16 @@ describeDb('createQuote', () => {
 		await expect(createQuote(repairer.id, request.id, input)).resolves.toBeUndefined();
 	});
 
+	it('allows a new quote once the last one ran out, before the nightly job marked it', async () => {
+		const { request } = await openRequest();
+		const repairer = await createRepairer();
+		const old = await insertQuote(request.id, repairer.id, { validUntil: daysFromNow(-0.001) });
+		await createQuote(repairer.id, request.id, input);
+		const statuses = new Map((await quotesOn(request.id)).map((q) => [q.id, q.status]));
+		expect(statuses.size).toBe(2);
+		expect(statuses.get(old.id)).toBe('expired');
+	});
+
 	it('refuses own, expired, taken and banned customers’ requests, and other handover modes', async () => {
 		const repairer = await createRepairer();
 		const own = await createRequest(repairer.id);

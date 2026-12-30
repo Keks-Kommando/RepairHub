@@ -131,6 +131,9 @@ describeDb('acceptQuote', () => {
 			acceptQuote(customer.id, quotes[1].id)
 		]);
 		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+		// The other one gets the normal message, not a database deadlock.
+		const failed = results.find((r) => r.status === 'rejected');
+		expect(failed?.reason.message).toBe('Für diese Anfrage wurde bereits ein Angebot angenommen.');
 		const orders = await db.select().from(order).where(eq(order.requestId, request.id));
 		expect(orders).toHaveLength(1);
 	});

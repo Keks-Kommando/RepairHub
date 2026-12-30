@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_AMOUNT_CENTS } from './money.ts';
 import { parseRequestFilters } from './request-filters.ts';
 
 const parse = (query: string) => parseRequestFilters(new URLSearchParams(query));
@@ -29,6 +30,14 @@ describe('parseRequestFilters', () => {
 		expect(parse('budget-von=20&budget-bis=49,90')).toMatchObject({
 			budgetMinCents: 2000,
 			budgetMaxCents: 4990
+		});
+	});
+
+	it('caps a huge budget, which would not fit the database column', () => {
+		expect(parse('budget-von=5&budget-bis=99999999999')).toMatchObject({
+			budgetMinCents: 500,
+			budgetMaxCents: MAX_AMOUNT_CENTS,
+			error: ''
 		});
 	});
 
