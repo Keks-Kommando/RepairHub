@@ -110,7 +110,7 @@ export async function listSavedRequests(userId: string) {
 			)`,
 			hasOpenQuote: sql<boolean>`exists (
 				select 1 from quote q where q.request_id = ${repairRequest.id}
-				and q.repairer_id = ${userId} and q.status = 'pending'
+				and q.repairer_id = ${userId} and q.status = 'pending' and q.valid_until > now()
 			)`,
 			coverPath: sql<string | null>`(
 				select ${requestImage.storagePath} from ${requestImage}
@@ -213,7 +213,7 @@ export async function merklisteNav(userId: string): Promise<{ show: boolean; cou
 				and ${repairRequest.hiddenAt} is null and ${user.bannedAt} is null
 				and not exists (
 					select 1 from quote q where q.request_id = ${repairRequest.id}
-					and q.repairer_id = ${userId} and q.status = 'pending'
+					and q.repairer_id = ${userId} and q.status = 'pending' and q.valid_until > now()
 				)
 			)::int as count,
 			count(*) > 0 as saved_any,

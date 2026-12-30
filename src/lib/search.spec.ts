@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitSearchQuery } from './search.ts';
+import { readSearchText, splitSearchQuery } from './search.ts';
 
 describe('splitSearchQuery', () => {
 	it('searches a single word as a prefix', () => {
@@ -37,5 +37,13 @@ describe('splitSearchQuery', () => {
 
 	it('handles an empty query', () => {
 		expect(splitSearchQuery('   ')).toEqual({ words: '', prefix: null });
+	});
+});
+
+describe('readSearchText', () => {
+	it('trims and drops NUL characters, which Postgres refuses', () => {
+		expect(readSearchText(new URLSearchParams('q=%20Toaster%00%20'))).toBe('Toaster');
+		expect(readSearchText(new URLSearchParams('q=%00'))).toBe('');
+		expect(readSearchText(new URLSearchParams(''))).toBe('');
 	});
 });

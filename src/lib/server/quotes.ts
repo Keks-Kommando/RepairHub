@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, lte, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	conversation,
@@ -45,6 +45,18 @@ export async function createQuote(repairerId: string, requestId: string, input: 
 	const validUntil = new Date(Date.now() + QUOTE_VALIDITY_DAYS * 24 * 60 * 60 * 1000);
 	try {
 		await db.transaction(async (tx) => {
+			// Their last quote may have run out since the nightly job; it must not block a new one.
+			await tx
+				.update(quote)
+				.set({ status: 'expired' })
+				.where(
+					and(
+						eq(quote.requestId, requestId),
+						eq(quote.repairerId, repairerId),
+						eq(quote.status, 'pending'),
+						lte(quote.validUntil, new Date())
+					)
+				);
 			await tx.insert(quote).values({
 				requestId,
 				repairerId,

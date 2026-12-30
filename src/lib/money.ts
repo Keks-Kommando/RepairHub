@@ -13,11 +13,18 @@ export function formatCents(cents: number): string {
  */
 export const MAX_AMOUNT_CENTS = 100_000_00;
 
-/** Parses user input like "49", "49,90" or "1.234,50" into cents. Returns null if invalid. */
+/**
+ * Parses user input like "49", "49,90" or "1.234,50" into cents. Returns null if invalid.
+ * A dot in front of groups of three digits separates thousands ("1.234" = 1234 €); a single dot
+ * with one or two digits after it is a decimal point ("49.90" = 49,90 €, never 4.990 €).
+ */
 export function parseEuroToCents(input: string): number | null {
-	const normalized = input.trim().replace(/\s|€/g, '').replace(/\./g, '').replace(',', '.');
-	if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
-	return Math.round(Number(normalized) * 100);
+	const text = input.trim().replace(/\s|€/g, '');
+	const german = /^(\d+|\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(text);
+	const match = german ?? /^(\d+)\.(\d{1,2})$/.exec(text);
+	if (!match) return null;
+	const [, euros, cents = ''] = match;
+	return Number(euros.replace(/\./g, '')) * 100 + Number(cents.padEnd(2, '0'));
 }
 
 /** Commission in cents, rounded to whole cents. `rateBp` is in basis points (300 = 3 %). */

@@ -80,12 +80,16 @@
 		</form>
 		<form method="post" action="?/delete" use:enhance>
 			<input type="hidden" name="id" value={c.id} />
-			{#if (c.requests > 0 || ('children' in c && c.children.length > 0)) && data.isSuperAdmin}
+			{#if (c.requests > 0 || c.listings > 0 || ('children' in c && c.children.length > 0)) && data.isSuperAdmin}
 				{@render deleteWithContent(c)}
-			{:else if c.requests > 0 || ('children' in c && c.children.length > 0)}
+			{:else if c.requests > 0 || c.listings > 0 || ('children' in c && c.children.length > 0)}
 				<button
 					disabled
-					title={c.requests > 0 ? 'Wird von Anfragen verwendet' : 'Hat Unterkategorien'}
+					title={c.requests > 0
+						? 'Wird von Anfragen verwendet'
+						: c.listings > 0
+							? 'Wird von Leistungen verwendet'
+							: 'Hat Unterkategorien'}
 					class="rounded-md px-2 py-1 text-xs text-neutral-600"
 				>
 					Löschen
@@ -117,9 +121,10 @@
 		>
 			<p>
 				„{c.name}“ hat {c.requests}
-				{c.requests === 1 ? 'Anfrage' : 'Anfragen'}{childIds.length
-					? ` und ${childIds.length} Unterkategorien`
-					: ''}. Was passiert damit?
+				{c.requests === 1 ? 'Anfrage' : 'Anfragen'}{c.listings
+					? `, ${c.listings} ${c.listings === 1 ? 'Leistung' : 'Leistungen'}`
+					: ''}{childIds.length ? ` und ${childIds.length} Unterkategorien` : ''}. Was passiert
+				damit?
 			</p>
 			<input type="hidden" name="id" value={c.id} />
 			<label class="flex items-start gap-2">

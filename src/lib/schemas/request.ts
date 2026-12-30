@@ -23,8 +23,8 @@ export const repairRequestSchema = z.object({
 		.trim()
 		.min(20, 'Bitte beschreibe den Defekt etwas genauer (mind. 20 Zeichen)')
 		.max(2000, 'Höchstens 2000 Zeichen'),
-	brand: z.string().trim().max(80).optional(),
-	model: z.string().trim().max(80).optional(),
+	brand: z.string().trim().max(80, 'Höchstens 80 Zeichen').optional(),
+	model: z.string().trim().max(80, 'Höchstens 80 Zeichen').optional(),
 	budget: optionalEuroAmount('Ungültiger Betrag'),
 	handoverModes: z.array(z.enum(handoverModes)).min(1, 'Mindestens eine Übergabeart wählen'),
 	plz: z

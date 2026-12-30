@@ -10,6 +10,10 @@ export const MIN_PREFIX_LENGTH = 3;
 
 const plainWord = /^[\p{L}\p{N}]+$/u;
 
+/** The search text from the URL. Postgres refuses text with a NUL character (`?q=%00`). */
+export const readSearchText = (params: URLSearchParams) =>
+	(params.get('q') ?? '').replaceAll('\0', '').trim();
+
 export type SearchParts = {
 	/** Goes to `websearch_to_tsquery`. */
 	words: string;

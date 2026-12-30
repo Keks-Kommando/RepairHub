@@ -1,6 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { RADIUS_OPTIONS } from '#lib/geo.ts';
 import { parseRepairerFilters } from '#lib/repairer-filters.ts';
+import { readSearchText } from '#lib/search.ts';
 import { lookupPlz } from '#lib/server/geo.ts';
 import { searchListings, searchRepairers } from '#lib/server/listings.ts';
 import { listCategoryTree } from '#lib/server/requests.ts';
@@ -10,7 +11,7 @@ import { listCategoryTree } from '#lib/server/requests.ts';
 export const load: PageServerLoad = async ({ url, locals }) => {
 	const params = url.searchParams;
 	const categorySlug = params.get('kategorie') ?? '';
-	const q = params.get('q')?.trim() ?? '';
+	const q = readSearchText(params);
 	const plz = (params.has('plz') ? params.get('plz') : locals.user?.plz)?.trim() ?? '';
 	const radius = Number(params.get('umkreis'));
 	const radiusKm = (RADIUS_OPTIONS as readonly number[]).includes(radius) ? radius : null;

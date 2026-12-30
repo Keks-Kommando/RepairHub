@@ -165,6 +165,16 @@ describeDb('save and hide', () => {
 		expect(await listSavedRequests(customer.id)).toHaveLength(0);
 	});
 
+	it('does not count a quote that ran out as open', async () => {
+		const customer = await createUser();
+		const repairer = await createRepairer();
+		const a = await createRequest(customer.id);
+		await saveRequest(repairer.id, a.id);
+		await createQuote(a.id, repairer.id, { validUntil: daysFromNow(-0.001) });
+		expect((await listSavedRequests(repairer.id))[0].hasOpenQuote).toBe(false);
+		expect((await merklisteNav(repairer.id)).count).toBe(1);
+	});
+
 	it('goes with the request, is in the export and goes with the account', async () => {
 		const customer = await createUser();
 		const repairer = await createRepairer();

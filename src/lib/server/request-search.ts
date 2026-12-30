@@ -4,13 +4,14 @@ import { lookupPlz } from '#lib/server/geo.ts';
 import type { listOpenRequests } from '#lib/server/requests.ts';
 import { RADIUS_OPTIONS } from '#lib/geo.ts';
 import { parseRequestFilters } from '#lib/request-filters.ts';
+import { readSearchText } from '#lib/search.ts';
 
 type ListFilters = Parameters<typeof listOpenRequests>[0];
 
 export async function requestSearchFromUrl(url: URL, profilePlz: string | null | undefined) {
 	const params = url.searchParams;
 	const categorySlug = params.get('kategorie') ?? '';
-	const q = params.get('q')?.trim() ?? '';
+	const q = readSearchText(params);
 
 	// Distance is measured from the PLZ in the URL, or else from the user's profile PLZ.
 	// An empty `plz=` means "no location", so the profile PLZ isn't forced on anyone.

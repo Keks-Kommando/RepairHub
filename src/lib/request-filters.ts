@@ -1,5 +1,5 @@
 import { handoverModes, type HandoverMode } from '#lib/handover.ts';
-import { parseEuroToCents } from '#lib/money.ts';
+import { MAX_AMOUNT_CENTS, parseEuroToCents } from '#lib/money.ts';
 
 /**
  * Extra filters and sorting for the open requests list (#26). They live in the URL query, so a
@@ -38,6 +38,12 @@ export type RequestListFilters = {
 	error: string;
 };
 
+/** No request has a higher budget, and larger numbers don't fit the integer column. */
+function budgetCents(input: string): number | null {
+	const cents = parseEuroToCents(input);
+	return cents === null ? null : Math.min(cents, MAX_AMOUNT_CENTS);
+}
+
 export function parseRequestFilters(params: URLSearchParams): RequestListFilters {
 	const modes = params
 		.getAll('uebergabe')
@@ -49,8 +55,8 @@ export function parseRequestFilters(params: URLSearchParams): RequestListFilters
 
 	const budgetMinInput = params.get('budget-von')?.trim() ?? '';
 	const budgetMaxInput = params.get('budget-bis')?.trim() ?? '';
-	let budgetMinCents = budgetMinInput ? parseEuroToCents(budgetMinInput) : null;
-	let budgetMaxCents = budgetMaxInput ? parseEuroToCents(budgetMaxInput) : null;
+	let budgetMinCents = budgetMinInput ? budgetCents(budgetMinInput) : null;
+	let budgetMaxCents = budgetMaxInput ? budgetCents(budgetMaxInput) : null;
 
 	let error = '';
 	if ((budgetMinInput && budgetMinCents === null) || (budgetMaxInput && budgetMaxCents === null)) {
